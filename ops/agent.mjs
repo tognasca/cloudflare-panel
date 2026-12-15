@@ -1,3 +1,4 @@
+import { dispatchIncidentWebhook, webhookSettings } from "./incident-webhook.mjs";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, statfs, writeFile } from "node:fs/promises";
@@ -245,6 +246,7 @@ async function run(configPath, once) {
   const snapshotPath = resolve(startup.snapshot);
   const statePath = join(dirname(configPath), "recovery-state.json");
   const history = await loadHistory(statePath);
+  const webhookPath = join(dirname(configPath), "incident-webhook-state.json");
   const incidentPath = join(dirname(configPath), "incidents.json");
   let previousCpu = cpuTimes();
   let incidents = await readFile(incidentPath, "utf8").then(JSON.parse).catch(error => {
@@ -340,6 +342,19 @@ async function run(configPath, once) {
       await saveJson(statePath, Object.fromEntries(history));
     }
     await saveJson(statePath, Object.fromEntries(history));
+    if (config.incidentWebhook === true) {
+      try {
+        const settings = webhookSettings(true);
+        const state = await readFile(webhookPath, "utf8").then(JSON.parse).catch(error => {
+          if (error.code === "ENOENT") return { enabledAt: observedAt, records: {} };
+          throw error;
+        });
+        const event = await dispatchIncidentWebhook({ incidents, state, settings, persist: data => saveJson(webhookPath, data) });
+        if (event) console.log(JSON.stringify(event));
+      } catch {
+        console.error("Falha na configuração ou persistência de alertas por webhook");
+      }
+    }
     if (!once) await delay(15_000);
   } while (!once);
 }

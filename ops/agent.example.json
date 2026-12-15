@@ -1,4 +1,5 @@
 {
+  "incidentWebhook": false,
   "root": "C:\\git",
   "snapshot": "C:\\git\\cloudflare-panel\\.agent-data\\inventory.json",
   "systems": [

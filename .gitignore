@@ -119,3 +119,5 @@ ops/incidents.json
 ops/*.tmp
 playwright-report/
 test-results/
+
+ops/incident-webhook-state.json

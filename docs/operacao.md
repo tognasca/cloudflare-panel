@@ -73,3 +73,11 @@ Compare-Object (Get-Content $active) (Get-Content $candidate)
 Registre a disponibilidade de todas as rotas afetadas antes da aplicação. Em janela autorizada, faça backup com `Copy-Item`, aplique o candidato e reinicie o serviço correto. Valide todas as origens locais e domínios públicos. Se uma rota regredir, restaure a cópia de backup, valide o YAML, reinicie o serviço e verifique novamente todos os sistemas atendidos.
 
 A página Cloudflare lista túneis e resume conexões quando a conta e o token permitem a leitura. Para triagem de instâncias Cloudflared, compare o estado de `Get-Service cloudflared`, os processos `Get-Process cloudflared` e os containers do Docker com as conexões no Zero Trust. A execução simultânea, sozinha, é insuficiente para atribuir cada conexão a uma instância.
+
+## Alertas de incidentes por webhook
+
+Configure a URL HTTPS `CFP_INCIDENT_WEBHOOK_URL` e o segredo aleatório `CFP_INCIDENT_WEBHOOK_SECRET` (ao menos 32 bytes) no ambiente do usuário que executa a tarefa. Confirme que a tarefa recebe essas variáveis antes de habilitar `"incidentWebhook": true` em `ops/agent.json`. Faça o primeiro teste com um receptor de homologação. Os alertas são opcionais e funcionam mesmo com a recuperação em modo `off`.
+
+O agente envia um POST JSON por ciclo para abertura e encerramento. O receptor deve verificar `X-CFP-Signature` com HMAC-SHA256 sobre `X-CFP-Timestamp`, um ponto e o corpo bruto. Valide o timestamp e use a chave `Idempotency-Key` para aceitar reenvios sem repetir o processamento. Responda com HTTP 2xx após persistir o evento. O agente preserva a chave entre tentativas, aplica backoff, respeita `Retry-After` em HTTP 429 e interrompe após cinco tentativas. O estado fica junto à configuração em `incident-webhook-state.json`. O endpoint e o segredo ficam fora do inventário.
+
+Para a primeira implantação Windows, execute o agente com `recovery: "off"` e o webhook desligado. Compare os projetos e containers descobertos com as saídas de `docker compose ls` e `docker ps -a`, confirme o serviço Cloudflared, a sonda local e os domínios públicos. Valide a tarefa após logon em janela autorizada. Revise o resultado de `simulate` para cada política antes de autorizar `start`.

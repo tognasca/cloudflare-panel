@@ -39,3 +39,7 @@ O painel usa React, Vite, Wouter, tRPC, Express e Drizzle. Reaproveitar OAuth, g
 Comandos de reprodução: `corepack pnpm check`, `corepack pnpm test` (35 testes), `corepack pnpm build`, `corepack pnpm test:e2e` e `bash ops/test-docker-integration.sh <imagem-local>`. A integração usa ambiente Docker descartável. A sonda chamada pública no teste aponta para a mesma instância isolada. O teste expira artificialmente o cooldown entre as duas ações de recuperação e a suíte de unidade valida o bloqueio durante o cooldown.
 
 A visão Cloudflare consulta túneis e resumos de conexão com o Account ID e o token do usuário. A chamada é coberta por teste de contrato. A autorização e os resultados da conta de produção dependem do token real de leitura.
+
+## Segunda entrega
+
+O agente envia alertas de abertura e encerramento por webhook HTTPS opcional com assinatura HMAC, estado persistente de entrega, deduplicação, limite de tentativas e backoff. Testes cobrem POST e assinatura em receptor HTTP isolado, reabertura do estado, supressão de eventos encerrados anteriores à ativação e `Retry-After`. O receptor HTTPS real e as demais integrações de notificação dependem da implantação.
