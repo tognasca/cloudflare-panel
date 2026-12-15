@@ -77,7 +77,7 @@ export async function publish(job, path, settings, progress, adapters = {}) {
   const dns = `/zones/${settings.zone}/dns_records`;
   const configPath = `${tunnel}/configurations`;
   const project = `cfp-${spec.name}`;
-  const file = join(path, "compose.json");
+  const file = join(path, "compose.yml");
   const docker = adapters.docker ?? (args => execute("docker", args, {
     timeout: 180000, windowsHide: true, maxBuffer: 1024 * 1024,
   }));
@@ -95,7 +95,7 @@ export async function publish(job, path, settings, progress, adapters = {}) {
   if (existing.length) throw new Error("O hostname já possui DNS");
   const { stdout } = await docker(["ps", "-aq", "--filter", `label=com.docker.compose.project=${project}`]);
   if (stdout.trim()) throw new Error("O projeto Docker já existe");
-  await writeFile(file, JSON.stringify(composeFor(spec, randomBytes(24).toString("hex"))), { flag: "wx", mode: 0o600 });
+  await writeFile(file, JSON.stringify(composeFor(spec, randomBytes(24).toString("hex")), null, 2), { flag: "wx", mode: 0o600 });
   await writeFile(join(path, "ingress-backup.json"), JSON.stringify(original), { flag: "wx", mode: 0o600 });
   try {
     await progress("starting");
@@ -138,7 +138,7 @@ export async function publish(job, path, settings, progress, adapters = {}) {
   }
 }
 
-export async function processPublications(directory, privateDirectory, env = process.env) {
+export async function processPublications(directory, privateDirectory, env = process.env, adapters) {
   const settings = {
     key: env.CFP_PUBLISH_KEY, token: env.CFP_PUBLISH_CF_TOKEN,
     account: env.CFP_PUBLISH_CF_ACCOUNT, zone: env.CFP_PUBLISH_CF_ZONE,
@@ -171,7 +171,7 @@ export async function processPublications(directory, privateDirectory, env = pro
       throw error;
     }
     try {
-      await publish(job, path, settings, progress);
+      await publish(job, path, settings, progress, adapters);
     } catch {
       await progress("rejected");
     }

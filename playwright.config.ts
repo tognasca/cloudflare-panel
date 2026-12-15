@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
-const publicationQueue = mkdtempSync(join(tmpdir(), "cfp-playwright-"));
+const publicationQueue = process.env.CFP_TEST_PUBLICATION_QUEUE ?? mkdtempSync(join(tmpdir(), "cfp-playwright-"));
 
 export default defineConfig({
   testDir: "./e2e",

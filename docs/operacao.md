@@ -98,3 +98,20 @@ Use um Tunnel Cloudflare **gerenciado remotamente** criado para homologação, j
 A revisão gera a solicitação na fila. A verificação de conflitos no Docker e Cloudflare ocorre no agente. Históricos e backups do agente ficam em `ops/.publications` junto à configuração e devem receber ACLs restritas. Em caso de estado **Confira o rollback no servidor**, use a configuração de ingress salva para comparar com a atual e confira o registro DNS identificado pelo ID da publicação. A API do Tunnel recebe a configuração completa. Mantenha um único operador de escrita no Tunnel durante a publicação. Uma interrupção do agente no meio da operação pode exigir verificação manual antes de reenviar.
 
 A versão publica imagens prontas. Build a partir de Git, configuração de variáveis arbitrárias pela interface e rollback manual de uma publicação concluída ainda dependem de etapas operacionais próprias.
+
+### Reproduzir a publicação isolada no Cloud
+
+O teste percorre a tela, a solicitação assinada, o agente, o `compose.yml` gerado (YAML em sintaxe de fluxo), o Docker real e uma requisição HTTP que atravessa um gateway de teste. A aplicação Nginx e o PostgreSQL são containers descartáveis. O gateway local representa a configuração de ingress e DNS do Cloudflare.
+
+Execute em um ambiente Linux de testes com Docker, pnpm e Chromium:
+
+```bash
+docker pull nginxinc/nginx-unprivileged:alpine
+docker pull postgres:16-alpine
+queue=$(mktemp -d)
+CFP_TEST_PUBLICATION_QUEUE="$queue" \
+CFP_TEST_PUBLICATION_IMAGE="$(docker image inspect nginxinc/nginx-unprivileged:alpine --format '{{index .RepoDigests 0}}')" \
+  corepack pnpm test:e2e e2e/publication-docker.spec.ts
+```
+
+Use uma fila temporária nova em cada execução. O teste remove o projeto Docker descartável, incluindo o volume do teste. O arquivo `publication-evidence.json` no diretório de resultados do Playwright contém a porta, o ingress e o resultado, sem o conteúdo do Compose que armazena a senha do banco.
