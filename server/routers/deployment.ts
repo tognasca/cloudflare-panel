@@ -1,8 +1,9 @@
-import { protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import * as deploymentDb from "../deployment-db";
 import * as YAML from "yaml";
-import fs from "node:fs";
+import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 // ==========================
@@ -15,10 +16,6 @@ const YamlSiteSchema = z.object({
   docker: z.boolean().default(false),
   domain: z.string().min(1),
   deploymentMethod: z.enum(["tunnel", "pages", "workers"]).default("tunnel"),
-});
-
-const YamlConfigSchema = z.object({
-  sites: z.array(YamlSiteSchema),
 });
 
 // ==========================
@@ -55,25 +52,49 @@ function parseYamlToSites(yamlContent: string) {
   throw new Error("YAML inválido: formato não suportado");
 }
 
-// 🔥 GERA tunnel.yml AUTOMATICAMENTE
-function generateTunnelYaml(sites: any[]) {
-  return {
-    tunnel: process.env.TUNNEL_ID,
-    "credentials-file": process.env.TUNNEL_CREDENTIALS,
-    ingress: [
-      ...sites.map((s) => ({
-        hostname: s.domain,
-        service: `http://localhost:${s.port}`,
-      })),
-      { service: "http_status:404" },
-    ],
-  };
-}
+export function prepareTunnelCandidate(source: string, domain: string, port: number) {
+  const hostname = domain.toLowerCase();
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(hostname)) {
+    throw new Error("Hostname inválido");
+  }
+  const document = YAML.parseDocument(source);
+  if (document.errors.length) throw new Error("YAML Cloudflare inválido");
+  const ingress = document.get("ingress");
+  if (!YAML.isSeq(ingress) || ingress.items.length === 0) {
+    throw new Error("A configuração precisa ter uma regra ingress padrão");
+  }
 
-// 🔥 EXECUTA CLOUDFLARED COM LOGS
-// ==========================
-// ROUTER
-// ==========================
+  const seen = new Set<string>();
+  const rules = ingress.items.map((node, index) => {
+    if (!YAML.isMap(node) || typeof node.get("service") !== "string") {
+      throw new Error("Regra ingress inválida");
+    }
+    const host = node.get("hostname");
+    const routePath = node.get("path");
+    if (host != null && typeof host !== "string") throw new Error("Hostname ingress inválido");
+    if (routePath != null && typeof routePath !== "string") throw new Error("Caminho ingress inválido");
+    if (!host && !routePath && index !== ingress.items.length - 1) {
+      throw new Error("A regra ingress padrão deve ficar no final");
+    }
+    const key = JSON.stringify([host?.toLowerCase() ?? "", routePath ?? ""]);
+    if (seen.has(key)) throw new Error("Regras ingress duplicadas");
+    seen.add(key);
+    return { host: host?.toLowerCase(), routePath };
+  });
+  const fallback = rules.at(-1)!;
+  if (fallback.host || fallback.routePath) throw new Error("Regra ingress padrão ausente");
+  if (rules.some(rule => rule.host === hostname)) {
+    throw new Error("Já existem regras para esse hostname. Revise-as antes de alterar.");
+  }
+  const firstWildcard = rules.findIndex(rule => rule.host?.startsWith("*.") && hostname.endsWith(rule.host.slice(1)));
+  const firstPathOnly = rules.findIndex(rule => !rule.host && rule.routePath);
+  const position = Math.min(...[firstWildcard, firstPathOnly, rules.length - 1].filter(index => index >= 0));
+  ingress.items.splice(position, 0, document.createNode({
+    hostname,
+    service: `http://localhost:${port}`,
+  }));
+  return document.toString();
+}
 
 export const deploymentRouter = router({
   // ==========================
@@ -84,33 +105,19 @@ export const deploymentRouter = router({
     .mutation(async ({ ctx, input }) => {
       try {
         const sites = parseYamlToSites(input.yamlContent);
-
-        // limpa antigos
-        const existing = await deploymentDb.getSitesConfig(ctx.user.id);
-        for (const site of existing) {
-          await deploymentDb.deleteSiteConfig(site.id);
+        const domains = sites.map(site => site.domain.trim().toLowerCase());
+        if (domains.some(domain => !domain) || new Set(domains).size !== domains.length) {
+          throw new Error("O arquivo contém domínio vazio ou duplicado");
         }
-
-        let count = 0;
-
-        for (const site of sites) {
-          await deploymentDb.saveSiteConfig({
-            userId: String(ctx.user.id),
-            name: site.name,
-            type: site.type,
-            port: site.port,
-            dockerEnabled: site.docker ? 1 : 0,
-            domain: site.domain,
-            dockerfile: null,
-            buildCommand: null,
-            startCommand: null,
-            status: "stopped",
-            deploymentMethod: site.deploymentMethod || "tunnel",
-          });
-          count++;
-        }
-
-        return { success: true, count };
+        await deploymentDb.importSites(ctx.user.id, sites.map((site, index) => ({
+          name: site.name,
+          type: site.type,
+          port: site.port,
+          dockerEnabled: site.docker ? 1 : 0,
+          domain: domains[index],
+          deploymentMethod: site.deploymentMethod,
+        })));
+        return { success: true, count: sites.length };
       } catch (err) {
         throw new Error(`Erro YAML: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -144,15 +151,18 @@ export const deploymentRouter = router({
   // ==========================
   // DEPLOY TUNNEL REAL
   // ==========================
-  deployToTunnel: protectedProcedure
+  deployToTunnel: adminProcedure
     .input(z.object({ siteId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const sites = await deploymentDb.getSitesConfig(ctx.user.id);
-
       const site = await deploymentDb.getSiteConfigById(ctx.user.id, input.siteId);
       if (!site) throw new Error("Site não encontrado");
       if (site.deploymentMethod !== "tunnel") throw new Error("O site não utiliza Tunnel");
-      if (!process.env.TUNNEL_ID || !process.env.TUNNEL_CREDENTIALS) throw new Error("Configure TUNNEL_ID e TUNNEL_CREDENTIALS");
+      const configuredPath = process.env.TUNNEL_CONFIG_PATH;
+      if (!configuredPath) throw new Error("Configure TUNNEL_CONFIG_PATH com o YAML existente");
+      const configPath = path.resolve(configuredPath);
+      const source = await fs.readFile(configPath, "utf8");
+      const candidate = prepareTunnelCandidate(source, site.domain, site.port);
+      const sourceHash = createHash("sha256").update(source).digest("hex");
       const deploymentResult = await deploymentDb.saveDeployment({
         userId: String(ctx.user.id),
         siteId: input.siteId,
@@ -163,28 +173,13 @@ export const deploymentRouter = router({
       const deploymentId = deploymentResult.id;
 
       try {
+        const candidatePath = `${configPath}.candidate-${deploymentId}.yml`;
+        await fs.writeFile(candidatePath, candidate, { flag: "wx", mode: 0o600 });
         await deploymentDb.saveDeploymentLog({
           deploymentId,
-          level: "info",
-          message: "Gerando tunnel.yml...",
+          level: "warn",
+          message: `Candidato ${path.basename(candidatePath)} preparado. SHA-256 da origem: ${sourceHash}. Valide com cloudflared antes de aplicar.`,
         });
-
-        const yamlObj = generateTunnelYaml(sites);
-        const yamlStr = YAML.stringify(yamlObj);
-
-        const configPath = path.resolve(process.env.TUNNEL_CONFIG_PATH || "tunnel.yml");
-        fs.mkdirSync(path.dirname(configPath), { recursive: true });
-        fs.writeFileSync(configPath, yamlStr, { flag: "w" });
-
-        await deploymentDb.saveDeploymentLog({
-          deploymentId,
-          level: "info",
-          message: "Arquivo de configuração gerado; reinício manual necessário",
-        });
-
-        // A configuração é gerada, mas a disponibilidade deve ser confirmada por health-check externo.
-        // Não iniciar um processo órfão nem registrar sucesso fictício.
-        await deploymentDb.saveDeploymentLog({ deploymentId, level: "warn", message: "Configuração gerada. Inicie/reinicie o serviço cloudflared do host e confirme a conectividade." });
 
         await deploymentDb.updateDeployment(deploymentId, {
           status: "in_progress",

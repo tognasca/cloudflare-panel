@@ -1,4 +1,4 @@
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { sitesConfig, deployments, deploymentLogs, type InsertSitesConfig, type InsertDeployments, type InsertDeploymentLogs } from "../drizzle/schema";
 import { getDb } from "./db";
 
@@ -18,16 +18,26 @@ export async function getSiteConfigById(userId: number, siteId: number) {
   return rows[0] ?? null;
 }
 
-export async function saveSiteConfig(config: InsertSitesConfig) {
-  return (await database()).insert(sitesConfig).values(config).returning();
-}
+type ImportedSite = Pick<InsertSitesConfig, "name" | "type" | "port" | "dockerEnabled" | "domain" | "deploymentMethod">;
 
-export async function updateSiteConfig(siteId: number, updates: Partial<InsertSitesConfig>) {
-  return (await database()).update(sitesConfig).set(updates).where(eq(sitesConfig.id, siteId));
-}
-
-export async function deleteSiteConfig(siteId: number) {
-  return (await database()).delete(sitesConfig).where(eq(sitesConfig.id, siteId));
+export async function importSites(userId: number, sites: ImportedSite[]) {
+  const owner = String(userId);
+  await (await database()).transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(913087, ${userId})`);
+    for (const site of sites) {
+      const domain = site.domain.trim().toLowerCase();
+      const match = and(eq(sitesConfig.userId, owner), sql`lower(trim(${sitesConfig.domain})) = ${domain}`);
+      const existing = await tx.select({ id: sitesConfig.id }).from(sitesConfig).where(match).limit(2);
+      if (existing.length > 1) throw new Error(`Domínio duplicado no catálogo: ${domain}`);
+      const values = { ...site, domain };
+      if (existing.length === 1) {
+        await tx.update(sitesConfig).set({ ...values, updatedAt: new Date() })
+          .where(eq(sitesConfig.id, existing[0].id));
+      } else {
+        await tx.insert(sitesConfig).values({ ...values, userId: owner });
+      }
+    }
+  });
 }
 
 export async function getDeployments(userId: number, limit = 50) {

@@ -1,12 +1,14 @@
-import { protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import { getCfSettings, saveCfSettings, saveCommandHistory, updateCommandHistory, getCommandHistory } from "../db";
 
 const CF_API = "https://api.cloudflare.com/client/v4";
+const cloudflareId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, "Identificador Cloudflare inválido");
 
 async function cfFetch(token: string, path: string, options: RequestInit = {}) {
   const res = await fetch(`${CF_API}${path}`, {
     ...options,
+    signal: options.signal ?? AbortSignal.timeout(15_000),
     headers: {
       "Authorization": `Bearer ${token}`,
       "Content-Type": "application/json",
@@ -21,6 +23,21 @@ async function cfFetch(token: string, path: string, options: RequestInit = {}) {
   return data.result;
 }
 
+async function auditedCfFetch(userId: number, token: string, path: string, options: RequestInit) {
+  const entry = await saveCommandHistory({
+    userId: String(userId), command: `${options.method} ${path}`, status: "running",
+  });
+  let result;
+  try {
+    result = await cfFetch(token, path, options);
+  } catch (error) {
+    await updateCommandHistory(entry.id, "Falha na operação Cloudflare", "error");
+    throw error;
+  }
+  await updateCommandHistory(entry.id, "Operação Cloudflare concluída", "success");
+  return result;
+}
+
 export const cloudflareRouter = router({
   // Settings
   getSettings: protectedProcedure.query(async ({ ctx }) => {
@@ -28,7 +45,7 @@ export const cloudflareRouter = router({
     return settings ? { ...settings, apiToken: settings.apiToken ? "••••••••" + settings.apiToken.slice(-4) : null } : null;
   }),
 
-  saveSettings: protectedProcedure
+  saveSettings: adminProcedure
     .input(z.object({
       apiToken: z.string().min(1, "Token obrigatório"),
       accountId: z.string().optional(),
@@ -41,7 +58,7 @@ export const cloudflareRouter = router({
         tokenToSave = existing?.apiToken || "";
       }
       await saveCfSettings({
-        userId: ctx.user.id,
+        userId: String(ctx.user.id),
         apiToken: tokenToSave,
         accountId: input.accountId || null,
         baseDomain: input.baseDomain,
@@ -68,32 +85,32 @@ export const cloudflareRouter = router({
   }),
 
   getZoneDetails: protectedProcedure
-    .input(z.object({ zoneId: z.string() }))
+    .input(z.object({ zoneId: cloudflareId }))
     .query(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
       return cfFetch(settings.apiToken, `/zones/${input.zoneId}`);
     }),
 
-  pauseZone: protectedProcedure
-    .input(z.object({ zoneId: z.string() }))
+  pauseZone: adminProcedure
+    .input(z.object({ zoneId: cloudflareId }))
     .mutation(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
-      return cfFetch(settings.apiToken, `/zones/${input.zoneId}/pause`, { method: "POST" });
+      return auditedCfFetch(ctx.user.id, settings.apiToken, `/zones/${input.zoneId}/pause`, { method: "POST" });
     }),
 
-  unpauseZone: protectedProcedure
-    .input(z.object({ zoneId: z.string() }))
+  unpauseZone: adminProcedure
+    .input(z.object({ zoneId: cloudflareId }))
     .mutation(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
-      return cfFetch(settings.apiToken, `/zones/${input.zoneId}/unpause`, { method: "POST" });
+      return auditedCfFetch(ctx.user.id, settings.apiToken, `/zones/${input.zoneId}/unpause`, { method: "POST" });
     }),
 
   // DNS Records
   listDnsRecords: protectedProcedure
-    .input(z.object({ zoneId: z.string() }))
+    .input(z.object({ zoneId: cloudflareId }))
     .query(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
@@ -105,9 +122,9 @@ export const cloudflareRouter = router({
       return result;
     }),
 
-  createDnsRecord: protectedProcedure
+  createDnsRecord: adminProcedure
     .input(z.object({
-      zoneId: z.string(),
+      zoneId: cloudflareId,
       type: z.enum(["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA", "PTR"]),
       name: z.string().min(1),
       content: z.string().min(1),
@@ -119,16 +136,16 @@ export const cloudflareRouter = router({
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
       const { zoneId, ...record } = input;
-      return cfFetch(settings.apiToken, `/zones/${zoneId}/dns_records`, {
+      return auditedCfFetch(ctx.user.id, settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/dns_records`, {
         method: "POST",
         body: JSON.stringify(record),
       });
     }),
 
-  updateDnsRecord: protectedProcedure
+  updateDnsRecord: adminProcedure
     .input(z.object({
-      zoneId: z.string(),
-      recordId: z.string(),
+      zoneId: cloudflareId,
+      recordId: cloudflareId,
       type: z.enum(["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA", "PTR"]),
       name: z.string().min(1),
       content: z.string().min(1),
@@ -140,23 +157,23 @@ export const cloudflareRouter = router({
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
       const { zoneId, recordId, ...record } = input;
-      return cfFetch(settings.apiToken, `/zones/${zoneId}/dns_records/${recordId}`, {
+      return auditedCfFetch(ctx.user.id, settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/dns_records/${recordId}`, {
         method: "PUT",
         body: JSON.stringify(record),
       });
     }),
 
-  deleteDnsRecord: protectedProcedure
-    .input(z.object({ zoneId: z.string(), recordId: z.string() }))
+  deleteDnsRecord: adminProcedure
+    .input(z.object({ zoneId: cloudflareId, recordId: cloudflareId }))
     .mutation(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado.");
-      return cfFetch(settings.apiToken, `/zones/${input.zoneId}/dns_records/${input.recordId}`, { method: "DELETE" });
+      return auditedCfFetch(ctx.user.id, settings.apiToken, `/zones/${input.zoneId}/dns_records/${input.recordId}`, { method: "DELETE" });
     }),
 
   // Terminal
-  executeCommand: protectedProcedure
-    .input(z.object({ command: z.string().min(1), defaultZoneId: z.string().optional() }))
+  executeCommand: adminProcedure
+    .input(z.object({ command: z.string().min(1), defaultZoneId: cloudflareId.optional() }))
     .mutation(async ({ ctx, input }) => {
       const settings = await getCfSettings(ctx.user.id);
       if (!settings?.apiToken) throw new Error("Token da API não configurado. Acesse Configurações.");
@@ -191,22 +208,22 @@ export const cloudflareRouter = router({
         } else if (action === "zone" && parts[1] === "pause") {
           const zoneId = parts[2] || defaultZone;
           if (!zoneId) throw new Error("Zone ID obrigatório ou selecione uma zona padrão.");
-          await cfFetch(settings.apiToken, `/zones/${zoneId}/pause`, { method: "POST" });
+          await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/pause`, { method: "POST" });
           output = `✓ Zona pausada com sucesso.`;
         } else if (action === "zone" && parts[1] === "unpause") {
           const zoneId = parts[2] || defaultZone;
           if (!zoneId) throw new Error("Zone ID obrigatório ou selecione uma zona padrão.");
-          await cfFetch(settings.apiToken, `/zones/${zoneId}/unpause`, { method: "POST" });
+          await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/unpause`, { method: "POST" });
           output = `✓ Zona ativada com sucesso.`;
         } else if (action === "zone" && parts[1] === "info") {
           const zoneId = parts[2] || defaultZone;
           if (!zoneId) throw new Error("Zone ID obrigatório ou selecione uma zona padrão.");
-          const zone = await cfFetch(settings.apiToken, `/zones/${zoneId}`) as { id: string; name: string; status: string; paused: boolean; name_servers: string[]; plan: { name: string } };
+          const zone = await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}`) as { id: string; name: string; status: string; paused: boolean; name_servers: string[]; plan: { name: string } };
           output = `Zona: ${zone.name}\nID: ${zone.id}\nStatus: ${zone.status}\nPausado: ${zone.paused}\nPlano: ${zone.plan?.name}\nName Servers: ${zone.name_servers?.join(", ")}`;
         } else if (action === "dns" && parts[1] === "list") {
           const zoneId = parts[2] || defaultZone;
           if (!zoneId) throw new Error("Zone ID obrigatório ou selecione uma zona padrão.");
-          const records = await cfFetch(settings.apiToken, `/zones/${zoneId}/dns_records?per_page=100`) as Array<{ type: string; name: string; content: string; ttl: number; proxied: boolean }>;
+          const records = await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/dns_records?per_page=100`) as Array<{ type: string; name: string; content: string; ttl: number; proxied: boolean }>;
           output = records.map(r => `${r.type.padEnd(6)} ${r.name.padEnd(40)} ${r.content} TTL:${r.ttl} Proxy:${r.proxied}`).join("\n");
           if (!output) output = "Nenhum registro DNS encontrado.";
         } else if (action === "dns" && parts[1] === "create") {
@@ -218,7 +235,7 @@ export const cloudflareRouter = router({
           if (parts.length < typeIdx + 3) throw new Error("Sintaxe: dns create [zone_id] <type> <name> <content> [ttl] [proxied]");
           const [type, name, content, ttlStr, proxiedStr] = [parts[typeIdx], parts[typeIdx + 1], parts[typeIdx + 2], parts[typeIdx + 3], parts[typeIdx + 4]];
           const body = { type: type.toUpperCase(), name, content, ttl: parseInt(ttlStr || "1"), proxied: proxiedStr === "true" };
-          await cfFetch(settings.apiToken, `/zones/${zoneId}/dns_records`, { method: "POST", body: JSON.stringify(body) });
+          await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/dns_records`, { method: "POST", body: JSON.stringify(body) });
           output = `✓ Registro DNS criado: ${type.toUpperCase()} ${name} → ${content}`;
         } else if (action === "dns" && parts[1] === "delete") {
           // Detectar se o segundo argumento é zone_id ou record_id
@@ -227,7 +244,7 @@ export const cloudflareRouter = router({
           const recordIdIdx = isZoneId ? 3 : 2;
           if (!zoneId) throw new Error("Zone ID obrigatório ou selecione uma zona padrão.");
           if (!parts[recordIdIdx]) throw new Error("Record ID obrigatório.");
-          await cfFetch(settings.apiToken, `/zones/${zoneId}/dns_records/${parts[recordIdIdx]}`, { method: "DELETE" });
+          await cfFetch(settings.apiToken, `/zones/${cloudflareId.parse(zoneId)}/dns_records/${cloudflareId.parse(parts[recordIdIdx])}`, { method: "DELETE" });
           output = `✓ Registro deletado com sucesso.`;
         } else if (action === "clear") {
           output = "__CLEAR__";
@@ -241,7 +258,7 @@ export const cloudflareRouter = router({
       }
 
       // Save to history
-      await saveCommandHistory({ userId: ctx.user.id, command: input.command, output, status });
+      await saveCommandHistory({ userId: String(ctx.user.id), command: input.command, output, status });
 
       return { output, status };
     }),

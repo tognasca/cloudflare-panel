@@ -71,12 +71,7 @@ export default function Deploy() {
 
   const handleStartSite = async (siteId: number, siteName: string) => {
     try {
-      const result = await startSiteMut.mutateAsync({ siteId });
-      setSelectedSiteId(siteId);
-      setSelectedDeploymentId(result.deploymentId || null);
-      setShowLogViewer(true);
-      toast.success(`✓ ${siteName} iniciado`);
-      listSitesQuery.refetch();
+      await startSiteMut.mutateAsync({ siteId });
     } catch (err) {
       toast.error(`Erro: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -98,7 +93,7 @@ export default function Deploy() {
       setSelectedSiteId(siteId);
       setSelectedDeploymentId(result.deploymentId || null);
       setShowLogViewer(true);
-      toast.info(`Configuração preparada: ${result.tunnelUrl}. Reinicie o serviço cloudflared do host e valide a rota.`);
+      toast.info(`Configuração preparada: ${result.tunnelUrl}. Revise o candidato e valide todas as rotas antes de aplicar.`);
       listSitesQuery.refetch();
     } catch (err) {
       toast.error(`Erro: ${err instanceof Error ? err.message : String(err)}`);
@@ -107,12 +102,7 @@ export default function Deploy() {
 
   const handleDeployToPages = async (siteId: number, siteName: string) => {
     try {
-      const result = await deployToPagesMut.mutateAsync({ siteId });
-      setSelectedSiteId(siteId);
-      setSelectedDeploymentId(result.deploymentId || null);
-      setShowLogViewer(true);
-      toast.success(`✓ Deployado em ${result.url}`);
-      listSitesQuery.refetch();
+      await deployToPagesMut.mutateAsync({ siteId });
     } catch (err) {
       toast.error(`Erro: ${err instanceof Error ? err.message : String(err)}`);
     }

@@ -8,6 +8,7 @@ const BACKEND = process.env.BACKEND_URL || "http://backend:3001";
 
 export default defineConfig({
   plugins: [react()],
+  test: { include: ["server/**/*.test.ts"] },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "client/src"),

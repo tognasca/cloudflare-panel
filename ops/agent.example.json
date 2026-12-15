@@ -1,0 +1,15 @@
+{
+  "root": "C:\\git",
+  "snapshot": "C:\\git\\cloudflare-panel\\.agent-data\\inventory.json",
+  "systems": [
+    {
+      "name": "Cloudflare Panel",
+      "project": "cloudflare-panel",
+      "environment": "production",
+      "services": ["db", "backend"],
+      "maintenance": false,
+      "recovery": "off",
+      "local": { "url": "http://127.0.0.1:3001/api/ready" }
+    }
+  ]
+}

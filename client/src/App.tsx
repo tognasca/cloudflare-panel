@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Dashboard from "./pages/Dashboard";
+import Infrastructure from "./pages/Infrastructure";
 import DnsRecords from "./pages/DnsRecords";
 import Services from "./pages/Services";
 import Terminal from "./pages/Terminal";
@@ -16,7 +17,8 @@ function Router() {
   return (
     <PanelLayout>
       <Switch>
-        <Route path={"/"} component={Dashboard} />
+        <Route path="/" component={Infrastructure} />
+        <Route path="/cloudflare" component={Dashboard} />
         <Route path={"/dns"} component={DnsRecords} />
         <Route path={"/services"} component={Services} />
         <Route path={"/terminal"} component={Terminal} />
@@ -32,7 +34,7 @@ function Router() {
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider defaultTheme="dark">
+      <ThemeProvider defaultTheme="dark" switchable>
         <TooltipProvider>
           <Toaster
             position="top-right"

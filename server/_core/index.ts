@@ -6,21 +6,41 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { checkDatabase, migrateDatabase } from "../db";
 import { serveStatic } from "./vite";
 
 async function startServer() {
   if (process.env.NODE_ENV === "production" && process.env.DISABLE_AUTH === "true") {
     throw new Error("DISABLE_AUTH must not be enabled in production");
   }
+  if (process.env.MIGRATE_ON_START === "true") await migrateDatabase();
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ limit: "2mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/ready", async (_req, res) => {
+    try {
+      await checkDatabase();
+      res.json({ status: "ready" });
+    } catch {
+      res.status(503).json({ status: "unavailable" });
+    }
+  });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
-  app.use("/api/trpc", createExpressMiddleware({
+  app.use("/api/trpc", (req, res, next) => {
+    const expectedOrigin = process.env.PANEL_PUBLIC_ORIGIN;
+    const origin = req.get("Origin");
+    if (req.method === "POST" && (
+      req.get("Sec-Fetch-Site") === "cross-site" ||
+      (origin && expectedOrigin && origin !== expectedOrigin)
+    )) {
+      return res.status(403).json({ error: "Origem da requisição não autorizada" });
+    }
+    next();
+  }, createExpressMiddleware({
     router: appRouter,
     createContext,
     onError({ error, path }) {

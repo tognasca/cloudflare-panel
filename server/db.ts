@@ -1,6 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { resolve } from "node:path";
+import { decryptCloudflareToken, encryptCloudflareToken } from "./token-vault";
 import {
   cfSettings,
   commandHistory,
@@ -10,12 +13,31 @@ import {
   users,
 } from "../drizzle/schema";
 
+export async function migrateDatabase() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required for migrations");
+  const client = postgres(url, { max: 1, connect_timeout: 5 });
+  try {
+    // The advisory lock and migration share the only pooled connection.
+    await client`select pg_advisory_lock(913087, 1)`;
+    await migrate(drizzle(client), { migrationsFolder: resolve("drizzle/postgres") });
+  } finally {
+    await client.end();
+  }
+}
+
+export async function checkDatabase() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not configured");
+  await db.execute(sql`select 1 from public.users limit 1`);
+}
+
 let _db: ReturnType<typeof drizzle> | null = null;
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      const client = postgres(process.env.DATABASE_URL);
+      const client = postgres(process.env.DATABASE_URL, { connect_timeout: 5, connection: { statement_timeout: 5000 } });
       _db = drizzle(client);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
@@ -93,12 +115,14 @@ export async function getCfSettings(userId: number) {
     .from(cfSettings)
     .where(eq(cfSettings.userId, String(userId)))
     .limit(1);
-  return result.length > 0 ? result[0] : null;
+  const settings = result[0];
+  return settings ? { ...settings, apiToken: decryptCloudflareToken(settings.apiToken) } : null;
 }
 
 export async function saveCfSettings(data: InsertCfSettings) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
+  const apiToken = encryptCloudflareToken(data.apiToken);
   const existing = await db
     .select()
     .from(cfSettings)
@@ -108,14 +132,14 @@ export async function saveCfSettings(data: InsertCfSettings) {
     await db
       .update(cfSettings)
       .set({
-        apiToken: data.apiToken,
+        apiToken,
         accountId: data.accountId,
         baseDomain: data.baseDomain,
         updatedAt: new Date(),
       })
       .where(eq(cfSettings.userId, data.userId));
   } else {
-    await db.insert(cfSettings).values(data);
+    await db.insert(cfSettings).values({ ...data, apiToken });
   }
 }
 

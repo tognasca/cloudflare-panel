@@ -1,6 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
-@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700;800&display=swap');
 
 @custom-variant dark (&:is(.dark *));
 
@@ -81,6 +81,29 @@
 }
 
 
+
+:root:not(.dark) {
+  --background: oklch(0.97 0.012 242);
+  --foreground: oklch(0.23 0.035 249);
+  --card: white;
+  --card-foreground: var(--foreground);
+  --popover: white;
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.47 0.14 246);
+  --primary-foreground: white;
+  --secondary: oklch(0.91 0.025 244);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: oklch(0.46 0.035 248);
+  --accent: oklch(0.89 0.04 235);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.84 0.025 241);
+  --input: var(--border);
+  --ring: var(--primary);
+  --sidebar: oklch(0.94 0.018 241);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+}
 
 @layer base {
   * {

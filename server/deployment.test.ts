@@ -6,9 +6,7 @@ import type { TrpcContext } from "./_core/context";
 vi.mock("./deployment-db", () => ({
   getSitesConfig: vi.fn(),
   getSiteConfigById: vi.fn(),
-  saveSiteConfig: vi.fn(),
-  updateSiteConfig: vi.fn(),
-  deleteSiteConfig: vi.fn(),
+  importSites: vi.fn(),
   getDeployments: vi.fn(),
   saveDeployment: vi.fn(),
   updateDeployment: vi.fn(),
@@ -45,7 +43,7 @@ describe("deployment.uploadYaml", () => {
 
   it("parses and saves YAML configuration", async () => {
     vi.mocked(deploymentDb.getSitesConfig).mockResolvedValue([]);
-    vi.mocked(deploymentDb.saveSiteConfig).mockResolvedValue({ insertId: 1 } as any);
+    vi.mocked(deploymentDb.importSites).mockResolvedValue(undefined);
 
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
@@ -62,7 +60,7 @@ describe("deployment.uploadYaml", () => {
 
     expect(result.success).toBe(true);
     expect(result.count).toBe(1);
-    expect(deploymentDb.saveSiteConfig).toHaveBeenCalled();
+    expect(deploymentDb.importSites).toHaveBeenCalledWith(42, [expect.objectContaining({ domain: "test.com" })]);
   });
 
   it("rejects invalid YAML", async () => {
@@ -74,28 +72,13 @@ describe("deployment.uploadYaml", () => {
     ).rejects.toThrow();
   });
 
-  it("clears existing sites before saving new ones", async () => {
-    const existingSites = [
-      { id: 1, name: "old-site", userId: 42 },
-    ];
-    vi.mocked(deploymentDb.getSitesConfig).mockResolvedValue(existingSites as any);
-    vi.mocked(deploymentDb.deleteSiteConfig).mockResolvedValue(undefined as any);
-    vi.mocked(deploymentDb.saveSiteConfig).mockResolvedValue({ insertId: 2 } as any);
-
-    const ctx = createAuthContext();
-    const caller = appRouter.createCaller(ctx);
-
+  it("rejects duplicate domains before importing", async () => {
+    const caller = appRouter.createCaller(createAuthContext());
     const yamlContent = `sites:
-  - name: new-site
-    type: angular
-    port: 4200
-    docker: true
-    domain: new.com
-    deploymentMethod: pages`;
-
-    await caller.deployment.uploadYaml({ yamlContent });
-
-    expect(deploymentDb.deleteSiteConfig).toHaveBeenCalledWith(1);
+  - { name: first, type: angular, port: 4200, domain: new.com }
+  - { name: second, type: react, port: 3000, domain: NEW.com }`;
+    await expect(caller.deployment.uploadYaml({ yamlContent })).rejects.toThrow("duplicado");
+    expect(deploymentDb.importSites).not.toHaveBeenCalled();
   });
 });
 
@@ -136,7 +119,7 @@ describe("deployment.listSites", () => {
 describe("deployment.startSite", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("creates deployment and updates site status", async () => {
+  it("rejects start without a service manager", async () => {
     const mockSite = {
       id: 1,
       userId: 42,
@@ -149,19 +132,12 @@ describe("deployment.startSite", () => {
     };
 
     vi.mocked(deploymentDb.getSiteConfigById).mockResolvedValue(mockSite as any);
-    vi.mocked(deploymentDb.saveDeployment).mockResolvedValue({ insertId: 100 } as any);
-    vi.mocked(deploymentDb.saveDeploymentLog).mockResolvedValue(undefined as any);
-    vi.mocked(deploymentDb.updateSiteConfig).mockResolvedValue(undefined as any);
-    vi.mocked(deploymentDb.updateDeployment).mockResolvedValue(undefined as any);
 
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 
-    const result = await caller.deployment.startSite({ siteId: 1 });
-
-    expect(result.success).toBe(true);
-    expect(result.message).toContain("test-site");
-    expect(deploymentDb.updateSiteConfig).toHaveBeenCalledWith(1, { status: "running" });
+    await expect(caller.deployment.startSite({ siteId: 1 })).rejects.toThrow("gerenciador de serviços");
+    expect(deploymentDb.saveDeployment).not.toHaveBeenCalled();
   });
 
   it("throws error when site not found", async () => {
@@ -177,7 +153,7 @@ describe("deployment.startSite", () => {
 describe("deployment.stopSite", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("updates site status to stopped", async () => {
+  it("rejects stop without a service manager", async () => {
     const mockSite = {
       id: 1,
       userId: 42,
@@ -186,14 +162,11 @@ describe("deployment.stopSite", () => {
     };
 
     vi.mocked(deploymentDb.getSiteConfigById).mockResolvedValue(mockSite as any);
-    vi.mocked(deploymentDb.updateSiteConfig).mockResolvedValue(undefined as any);
 
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 
-    const result = await caller.deployment.stopSite({ siteId: 1 });
-
-    expect(result.success).toBe(true);
-    expect(deploymentDb.updateSiteConfig).toHaveBeenCalledWith(1, { status: "stopped" });
+    await expect(caller.deployment.stopSite({ siteId: 1 })).rejects.toThrow("gerenciador de serviços");
+    expect(deploymentDb.saveDeployment).not.toHaveBeenCalled();
   });
 });

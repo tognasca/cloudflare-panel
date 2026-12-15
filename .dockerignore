@@ -7,3 +7,9 @@ dist
 *.log
 .manus-logs
 coverage
+.agent-data
+ops/agent.json
+ops/recovery-state.json
+ops/incidents.json
+playwright-report
+test-results

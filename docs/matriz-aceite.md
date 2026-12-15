@@ -18,3 +18,22 @@ O painel usa React, Vite, Wouter, tRPC, Express e Drizzle. Reaproveitar OAuth, g
 | P1 | Publicação Git | Preservar alterações locais e dados, validar publicação e rollback com aplicações isoladas. |
 | P2 | Backup e observabilidade | Restaurar backup isolado e verificar integridade. Exibir topologia, logs e relatórios com retenção. |
 | Geral | Regressão | Executar build, testes unitários, integração e Playwright. Exercitar as 18 falhas previstas em ambiente isolado e registrar evidências. |
+
+## Resultado da primeira entrega
+
+| Cenário | Evidência | Situação |
+| --- | --- | --- |
+| Banco PostgreSQL novo, migração e prontidão | Docker isolado, migração `0000_baseline`, registro de migração único e HTTP 200 inicial. | Validado no Cloud |
+| Banco e painel parados | Docker isolado, HTTP 503, agente respeitou duas detecções consecutivas e iniciou o PostgreSQL antes do painel. | Validado no Cloud |
+| Dados e volumes preservados | Registro inserido antes da falha permaneceu no volume original depois da recuperação. | Validado no Cloud |
+| Docker indisponível e incidentes correlacionados | Teste da regra de agrupamento e encerramento. | Cobertura automatizada |
+| Monitoramento HTTP, 502 e 404 previsto | Servidor HTTP isolado com respostas reais nos testes do agente. | Cobertura automatizada |
+| Produção, homologação, desativação e manutenção | Testes da política, cooldown, bloqueio por tentativas e dependência com health check. | Cobertura automatizada |
+| Preservação do YAML Cloudflare | Testes de candidato com wildcard, comentários, opções de origem, duplicatas e fallback. | Cobertura automatizada. Aplicação e rollback no Cloudflare dependem de validação externa. |
+| Autorização | Testes de bloqueio de mutação DNS por visualizador, criptografia e POST originado em outro site. | Cobertura automatizada |
+| Interface | Playwright em Chromium com navegação Cloudflare, tela estreita, alternância de tema e rejeição de POST cross-site. | 3 cenários aprovados |
+| Inventário Windows e reinício | Agente, amostra de política e tarefa agendada entregues. | Pendente em `C:\git` com Docker Desktop e Cloudflared reais |
+| Sonda externa | Sonda pública executada no host do agente. | Sonda em infraestrutura independente pendente |
+| Operação ampliada | Incidentes abertos, inventário, estado do Docker e portas estão visíveis no painel. | Pendentes NOC histórico, alertas, controles Docker, atribuição de túneis, reservas de portas, publicação Git automatizada, backups e observabilidade avançada |
+
+Comandos de reprodução: `corepack pnpm check`, `corepack pnpm test` (33 testes), `corepack pnpm build`, `corepack pnpm test:e2e` e `bash ops/test-docker-integration.sh <imagem-local>`. A integração usa ambiente Docker descartável. A sonda chamada pública no teste aponta para a mesma instância isolada. O teste expira artificialmente o cooldown entre as duas ações de recuperação e a suíte de unidade valida o bloqueio durante o cooldown.

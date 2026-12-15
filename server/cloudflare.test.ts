@@ -24,7 +24,7 @@ function createAuthContext(): TrpcContext {
     email: "test@example.com",
     name: "Test User",
     loginMethod: "manus",
-    role: "user",
+    role: "admin",
     createdAt: new Date(),
     updatedAt: new Date(),
     lastSignedIn: new Date(),
@@ -50,7 +50,7 @@ describe("cloudflare.hasToken", () => {
 
   it("returns hasToken: true when token is set", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "my-secret-token", accountId: null,
+      id: 1, userId: "42", apiToken: "my-secret-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     const ctx = createAuthContext();
@@ -73,7 +73,7 @@ describe("cloudflare.getSettings", () => {
 
   it("masks the API token in response", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "abcdefgh1234", accountId: null,
+      id: 1, userId: "42", apiToken: "abcdefgh1234", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     const ctx = createAuthContext();
@@ -97,13 +97,13 @@ describe("cloudflare.saveSettings", () => {
     });
     expect(result).toEqual({ success: true });
     expect(db.saveCfSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ apiToken: "new-token-xyz", userId: 42 })
+      expect.objectContaining({ apiToken: "new-token-xyz", userId: "42" })
     );
   });
 
   it("preserves existing token when __KEEP__ is sent", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "existing-token", accountId: null,
+      id: 1, userId: "42", apiToken: "existing-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCfSettings).mockResolvedValue(undefined);
@@ -151,7 +151,7 @@ describe("cloudflare.executeCommand", () => {
 
   it("returns help output for 'help' command", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -164,7 +164,7 @@ describe("cloudflare.executeCommand", () => {
 
   it("returns error for unknown command", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -177,7 +177,7 @@ describe("cloudflare.executeCommand", () => {
 
   it("returns __CLEAR__ output for 'clear' command", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -194,7 +194,7 @@ describe("cloudflare.executeCommand - defaultZoneId", () => {
 
   it("throws error when dns list is called without zone_id and no defaultZoneId", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -207,7 +207,7 @@ describe("cloudflare.executeCommand - defaultZoneId", () => {
 
   it("includes defaultZoneId info in help output when provided", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -223,7 +223,7 @@ describe("cloudflare.executeCommand - defaultZoneId", () => {
 
   it("does not include zone info in help when no defaultZoneId", async () => {
     vi.mocked(db.getCfSettings).mockResolvedValue({
-      id: 1, userId: 42, apiToken: "valid-token", accountId: null,
+      id: 1, userId: "42", apiToken: "valid-token", accountId: null,
       baseDomain: "ademartognasca.com.br", createdAt: new Date(), updatedAt: new Date(),
     });
     vi.mocked(db.saveCommandHistory).mockResolvedValue(undefined as never);
@@ -234,4 +234,12 @@ describe("cloudflare.executeCommand - defaultZoneId", () => {
     expect(result.output).toContain("Comandos disponíveis");
     expect(result.output).not.toContain("zona:");
   });
+});
+
+it("denies DNS changes to viewers", async () => {
+  const ctx = createAuthContext();
+  ctx.user!.role = "user";
+  await expect(appRouter.createCaller(ctx).cloudflare.deleteDnsRecord({
+    zoneId: "zone", recordId: "record",
+  })).rejects.toMatchObject({ code: "FORBIDDEN" });
 });

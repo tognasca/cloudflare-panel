@@ -1,19 +1,20 @@
 FROM node:22-alpine AS build
 WORKDIR /app
-RUN corepack enable
-COPY package.json pnpm-lock.yaml ./
-COPY patches ./patches
-RUN pnpm install --frozen-lockfile
+ARG VITE_APP_ID
+ARG VITE_OAUTH_PORTAL_URL
 COPY . .
-RUN pnpm build
+RUN corepack enable \
+    && pnpm install --frozen-lockfile \
+    && pnpm build \
+    && rm -rf node_modules \
+    && pnpm install --prod --offline --frozen-lockfile \
+    && mkdir -p /runtime/drizzle \
+    && mv package.json node_modules dist /runtime/ \
+    && mv drizzle/postgres /runtime/drizzle/
 
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0
-RUN corepack enable
-COPY --from=build /app/package.json /app/pnpm-lock.yaml ./
-COPY --from=build /app/patches ./patches
-RUN pnpm install --prod --frozen-lockfile
-COPY --from=build /app/dist ./dist
+COPY --from=build /runtime/ ./
 EXPOSE 3001
 CMD ["node", "dist/index.js"]
