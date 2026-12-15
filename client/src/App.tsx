@@ -10,6 +10,7 @@ import DnsRecords from "./pages/DnsRecords";
 import Services from "./pages/Services";
 import Terminal from "./pages/Terminal";
 import Deploy from "./pages/Deploy";
+import Publication from "./pages/Publication";
 import Settings from "./pages/Settings";
 import PanelLayout from "./components/PanelLayout";
 
@@ -23,6 +24,7 @@ function Router() {
         <Route path={"/services"} component={Services} />
         <Route path={"/terminal"} component={Terminal} />
         <Route path={"/deploy"} component={Deploy} />
+        <Route path="/publication" component={Publication} />
         <Route path={"/settings"} component={Settings} />
         <Route path={"/404"} component={NotFound} />
         <Route component={NotFound} />

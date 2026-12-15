@@ -5,6 +5,7 @@ import { publicProcedure, router } from "./_core/trpc";
 import { cloudflareRouter } from "./routers/cloudflare";
 import { deploymentRouter } from "./routers/deployment";
 import { infrastructureRouter } from "./routers/infrastructure";
+import { publicationRouter } from "./routers/publication";
 
 // Re-export types for deployment
 export type { SitesConfig, Deployments, DeploymentLogs } from "../drizzle/schema";
@@ -22,6 +23,7 @@ export const appRouter = router({
   cloudflare: cloudflareRouter,
   deployment: deploymentRouter,
   infrastructure: infrastructureRouter,
+  publication: publicationRouter,
 });
 
 export type AppRouter = typeof appRouter;

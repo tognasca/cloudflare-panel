@@ -1,0 +1,9 @@
+services:
+  backend:
+    environment:
+      CFP_PUBLISH_QUEUE: /publication-queue
+      CFP_PUBLISH_KEY: ${CFP_PUBLISH_KEY:?Set CFP_PUBLISH_KEY in .env}
+    volumes:
+      - type: bind
+        source: ${CFP_PUBLISH_QUEUE_HOST:?Set CFP_PUBLISH_QUEUE_HOST}
+        target: /publication-queue

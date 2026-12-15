@@ -1,3 +1,4 @@
+import { processPublications } from "./publisher.mjs";
 import { dispatchIncidentWebhook, webhookSettings } from "./incident-webhook.mjs";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -249,6 +250,7 @@ async function run(configPath, once) {
   const webhookPath = join(dirname(configPath), "incident-webhook-state.json");
   const incidentPath = join(dirname(configPath), "incidents.json");
   let previousCpu = cpuTimes();
+  let publishing;
   let incidents = await readFile(incidentPath, "utf8").then(JSON.parse).catch(error => {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -354,6 +356,11 @@ async function run(configPath, once) {
       } catch {
         console.error("Falha na configuração ou persistência de alertas por webhook");
       }
+    }
+    if (!once && !publishing && typeof config.publicationQueue === "string") {
+      publishing = processPublications(resolve(config.publicationQueue), join(dirname(configPath), ".publications"))
+        .catch(() => console.error("Falha no processamento da fila de publicação"))
+        .finally(() => { publishing = undefined; });
     }
     if (!once) await delay(15_000);
   } while (!once);

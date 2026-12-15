@@ -1,4 +1,9 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
+
+const publicationQueue = mkdtempSync(join(tmpdir(), "cfp-playwright-"));
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,7 +15,7 @@ export default defineConfig({
     {
       command: "pnpm exec tsx server/_core/index.ts",
       url: "http://127.0.0.1:33127/api/health",
-      env: { NODE_ENV: "development", DISABLE_AUTH: "true", PORT: "33127", INFRA_SNAPSHOT_PATH: "" },
+      env: { NODE_ENV: "development", DISABLE_AUTH: "true", PORT: "33127", INFRA_SNAPSHOT_PATH: "", CFP_PUBLISH_QUEUE: publicationQueue, CFP_PUBLISH_KEY: "isolated-playwright-test-key-32-bytes" },
     },
     {
       command: "pnpm dev:client",

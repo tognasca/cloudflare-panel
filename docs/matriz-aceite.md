@@ -43,3 +43,9 @@ A visão Cloudflare consulta túneis e resumos de conexão com o Account ID e o 
 ## Segunda entrega
 
 O agente envia alertas de abertura e encerramento por webhook HTTPS opcional com assinatura HMAC, estado persistente de entrega, deduplicação, limite de tentativas e backoff. Testes cobrem POST e assinatura em receptor HTTP isolado, reabertura do estado, supressão de eventos encerrados anteriores à ativação e `Retry-After`. O receptor HTTPS real e as demais integrações de notificação dependem da implantação.
+
+## Publicação pela tela
+
+A tela revisa e enfileira publicações assinadas para imagens OCI. O agente aceita os prefixos autorizados, inicia Compose para um novo projeto, espera a saúde local, configura ingress e DNS em um Tunnel remotamente gerenciado e verifica a URL pública. Os testes isolados cobrem assinatura, restrições, revisão/encaminhamento no navegador e rollback contra adaptadores de teste. A homologação do conector Windows, conta Cloudflare e domínio reais ainda depende de acesso a esses recursos.
+
+O Compose gerado foi executado em projeto Docker descartável. A aplicação respondeu ao health check local e o PostgreSQL respondeu a uma consulta SQL. A suíte encerrou com 44 testes automatizados e quatro cenários Playwright aprovados.

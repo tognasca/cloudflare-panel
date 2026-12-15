@@ -23,3 +23,14 @@ test("switches themes and keeps monitoring usable on a narrow screen", async ({ 
   await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
   expect(await page.locator("body").evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("reviews a publication and submits it to the agent queue", async ({ page }) => {
+  await page.goto("/publication");
+  await page.getByLabel("Nome do projeto").fill("site-teste");
+  await page.getByLabel("Imagem OCI com digest SHA-256").fill(`ghcr.io/example/site@sha256:${"a".repeat(64)}`);
+  await page.getByLabel("Subdomínio").fill("site.example.test");
+  await page.getByRole("button", { name: "Revisar publicação" }).click();
+  await expect(page.getByRole("region", { name: "Revisão" })).toContainText("site.example.test");
+  await page.getByRole("button", { name: "Confirmar e publicar" }).click();
+  await expect(page.getByRole("status")).toHaveText("Aguardando agente");
+});

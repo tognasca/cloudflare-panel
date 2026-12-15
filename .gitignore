@@ -121,3 +121,6 @@ playwright-report/
 test-results/
 
 ops/incident-webhook-state.json
+
+ops/.publications/
+.publication-queue/

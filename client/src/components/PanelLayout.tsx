@@ -20,6 +20,7 @@ const navItems = [
   { path: "/dns", label: "DNS RECORDS", icon: Globe, desc: "Registros DNS" },
   { path: "/services", label: "SERVIÇOS", icon: Server, desc: "Zonas & Status" },
   { path: "/deploy", label: "DEPLOY", icon: Cloud, desc: "Upload YAML" },
+  { path: "/publication", label: "NOVA PUBLICAÇÃO", icon: Cloud, desc: "Docker e Cloudflare" },
   { path: "/terminal", label: "TERMINAL", icon: TerminalIcon, desc: "Console CLI" },
   { path: "/settings", label: "CONFIG", icon: Settings, desc: "API Token" },
 ];
