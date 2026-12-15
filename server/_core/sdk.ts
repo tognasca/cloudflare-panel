@@ -215,6 +215,7 @@ class SDKServer {
       if (
         !isNonEmptyString(openId) ||
         !isNonEmptyString(appId) ||
+        appId !== ENV.appId ||
         !isNonEmptyString(name)
       ) {
         console.warn("[Auth] Session payload missing required fields");

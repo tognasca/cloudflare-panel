@@ -71,6 +71,25 @@ export const cloudflareRouter = router({
     return { hasToken: !!(settings?.apiToken) };
   }),
 
+  listTunnels: protectedProcedure
+    .input(z.object({ page: z.number().int().min(1).max(1000).default(1) }).optional())
+    .query(async ({ ctx, input }) => {
+      const settings = await getCfSettings(ctx.user.id);
+      if (!settings?.apiToken || !settings.accountId) return null;
+      const account = cloudflareId.parse(settings.accountId);
+      const page = input?.page ?? 1;
+      const tunnels = await cfFetch(settings.apiToken,
+        `/accounts/${account}/cfd_tunnel?is_deleted=false&per_page=50&page=${page}`
+      );
+      return z.array(z.object({
+        id: z.uuid(), name: z.string(), status: z.string().nullish(),
+        config_src: z.string().nullish(),
+        connections: z.array(z.object({
+          colo_name: z.string().nullish(), opened_at: z.string().nullish(), is_pending_reconnect: z.boolean().nullish(),
+        })).nullish(),
+      })).parse(tunnels);
+    }),
+
   // Zones
   listZones: protectedProcedure.query(async ({ ctx }) => {
     const settings = await getCfSettings(ctx.user.id);

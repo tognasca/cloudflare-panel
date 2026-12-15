@@ -243,3 +243,25 @@ it("denies DNS changes to viewers", async () => {
     zoneId: "zone", recordId: "record",
   })).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
+
+it("reads tunnel summaries using the configured Cloudflare account", async () => {
+  vi.mocked(db.getCfSettings).mockResolvedValue({
+    id: 1, userId: "42", apiToken: "token", accountId: "account-id", baseDomain: null,
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  const tunnels = [{
+    id: "0dc25912-f9b8-40cf-b721-80b604613ac4", name: "Panel", status: "healthy",
+    connections: [{ colo_name: "GRU", is_pending_reconnect: false }],
+  }];
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ success: true, result: tunnels }));
+  try {
+    const result = await appRouter.createCaller(createAuthContext()).cloudflare.listTunnels({ page: 2 });
+    expect(result).toEqual(tunnels);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.cloudflare.com/client/v4/accounts/account-id/cfd_tunnel?is_deleted=false&per_page=50&page=2",
+      expect.anything(),
+    );
+  } finally {
+    fetchMock.mockRestore();
+  }
+});

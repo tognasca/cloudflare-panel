@@ -1,3 +1,4 @@
+import CloudflareTunnels from "@/components/CloudflareTunnels";
 import { trpc } from "@/lib/trpc";
 import { Globe, Server, Shield, AlertTriangle, CheckCircle, Clock, RefreshCw } from "lucide-react";
 import { useLocation } from "wouter";
@@ -182,6 +183,8 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      <CloudflareTunnels />
 
       {/* Quick actions */}
       <div className="grid grid-cols-3 gap-4 mt-6">

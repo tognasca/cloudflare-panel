@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, statfs, writeFile } from "node:fs/promises";
+import { cpus, freemem, totalmem, uptime } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,28 @@ async function listContainers() {
     containers.push(...output.split(/\r?\n/).map(line => JSON.parse(line)));
   }
   return containers;
+}
+
+function cpuTimes() {
+  return cpus().reduce((sum, cpu) => ({
+    idle: sum.idle + cpu.times.idle,
+    total: sum.total + Object.values(cpu.times).reduce((time, value) => time + value, 0),
+  }), { idle: 0, total: 0 });
+}
+
+async function diskUsage(root) {
+  const disk = await statfs(root).catch(() => null);
+  return disk ? { totalBytes: disk.blocks * disk.bsize, freeBytes: disk.bavail * disk.bsize } : null;
+}
+
+async function dockerResources(available) {
+  if (!available) return null;
+  const [images, networks, volumes] = await Promise.all([
+    ["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"],
+    ["network", "ls", "--format", "{{.Name}}"],
+    ["volume", "ls", "--format", "{{.Name}}"],
+  ].map(args => docker(args).then(output => [...new Set(output.split(/\r?\n/).filter(Boolean))]).catch(() => null)));
+  return { images, networks, volumes };
 }
 
 async function cloudflaredService() {
@@ -223,6 +246,7 @@ async function run(configPath, once) {
   const statePath = join(dirname(configPath), "recovery-state.json");
   const history = await loadHistory(statePath);
   const incidentPath = join(dirname(configPath), "incidents.json");
+  let previousCpu = cpuTimes();
   let incidents = await readFile(incidentPath, "utf8").then(JSON.parse).catch(error => {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -249,6 +273,16 @@ async function run(configPath, once) {
       return { config: system, selected, state, local, external };
     }));
     const observedAt = new Date().toISOString();
+    const nextCpu = cpuTimes();
+    const elapsedCpu = nextCpu.total - previousCpu.total;
+    const cpuPercent = elapsedCpu > 0
+      ? Math.max(0, Math.min(100, 100 * (1 - (nextCpu.idle - previousCpu.idle) / elapsedCpu)))
+      : null;
+    previousCpu = nextCpu;
+    const [projects, storage, resources, service] = await Promise.all([
+      discover(resolve(config.root)), diskUsage(resolve(config.root)),
+      dockerResources(dockerStatus === "available"), cloudflaredService(),
+    ]);
     // A failed snapshot path prevents write actions. The backend treats old snapshots as stale.
     incidents = updateIncidents(incidents, systems, dockerStatus, observedAt);
     await saveJson(incidentPath, incidents);
@@ -256,8 +290,10 @@ async function run(configPath, once) {
       observedAt,
       dockerStatus,
       incidents,
-      projects: await discover(resolve(config.root)),
-      cloudflaredWindowsService: await cloudflaredService(),
+      projects,
+      resources,
+      host: { cpuPercent, memoryFreeBytes: freemem(), memoryTotalBytes: totalmem(), storage, uptimeSeconds: uptime() },
+      cloudflaredWindowsService: service,
       containers,
       systems: systems.map(({ config: system, state, local, external, selected }) => ({
         name: system.name ?? system.project,

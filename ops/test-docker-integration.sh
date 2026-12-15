@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 workspace=$(mktemp -d)
 project="cfp-audit-$(basename "$workspace" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]')"
 password="$(openssl rand -hex 24)"
+session_secret="$(openssl rand -hex 32)"
 db="$project-db"
 backend="$project-backend"
 volume="$project-data"
@@ -46,6 +47,8 @@ fi
 test_port=$(node -e 'require("node:net").createServer().listen(0, "127.0.0.1", function () { console.log(this.address().port); this.close(); });')
 docker run -d --name "$backend" --network "$project" -p "127.0.0.1:$test_port:3001" \
   --label "com.docker.compose.project=$project" --label com.docker.compose.service=backend \
+  --mount "type=bind,source=$workspace,target=/agent,readonly" \
+  -e INFRA_SNAPSHOT_PATH=/agent/inventory.json -e VITE_APP_ID=integration -e "JWT_SECRET=$session_secret" \
   -e "DATABASE_URL=postgres://panel:$password@db:5432/panel" -e MIGRATE_ON_START=true \
   "${runtime_args[@]}" "${1:-cloudflare-panel-audit:local}" node dist/index.js >/dev/null
 
@@ -111,4 +114,25 @@ assert.equal(systems[0].lastRecovery.result, "validated");
 NODE
 [[ $(docker exec "$db" psql -At -U panel -d panel -c 'SELECT name FROM users WHERE "openId" = '"'"'integration'"'"';') == Preservado ]]
 [[ $(docker exec "$db" psql -At -U panel -d panel -c 'SELECT count(*) FROM drizzle.__drizzle_migrations') == 1 ]]
+inventory="http://$address/api/trpc/infrastructure.inventory"
+[[ $(curl --silent --max-time 12 -o /dev/null -w '%{http_code}' "$inventory") == 401 ]]
+session=$(JWT_SECRET="$session_secret" node --input-type=module <<'NODE'
+import { SignJWT } from "jose";
+const token = await new SignJWT({ openId: "integration", name: "Preservado", appId: "integration" })
+  .setProtectedHeader({ alg: "HS256" })
+  .setExpirationTime("5m")
+  .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+console.log(token);
+NODE
+)
+curl --silent --fail --cookie "app_session_id=$session" "$inventory" | node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import { readFileSync } from "node:fs";
+  const body = JSON.parse(readFileSync(0, "utf8"));
+  assert.equal(body.result.data.json.status, "current");
+  assert.equal(body.result.data.json.data.systems[0].state, "operational");
+  assert.ok(body.result.data.json.data.host.memoryTotalBytes > 0);
+  assert.ok(body.result.data.json.data.resources.volumes.length > 0);
+'
+echo 'API rejeita sessão ausente e entrega inventário real a usuário autenticado: OK'
 echo 'Agente recuperou banco e painel em ordem, confirmou HTTP e preservou volume e registro de migração: OK'

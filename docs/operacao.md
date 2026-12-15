@@ -15,7 +15,7 @@ docker compose config --services
 Get-Service cloudflared
 ```
 
-Em instalação nova, copie `.env.example` para `.env`. Preencha senha PostgreSQL, chave de sessão, chave `CLOUDFLARE_TOKEN_KEY` (32 bytes aleatórios em Base64), portal OAuth, identificador do aplicativo, origem canônica do painel e `OWNER_OPEN_ID` do administrador. Em instalação existente, preserve o arquivo e a senha do volume. A porta padrão do painel fica em loopback. Proteja com ACL NTFS a configuração do agente, o arquivo de ambiente, o diretório do inventário e os backups.
+Em instalação nova, copie `.env.example` para `.env`. Preencha senha PostgreSQL, chave de sessão aleatória de pelo menos 32 bytes, chave `CLOUDFLARE_TOKEN_KEY` (32 bytes aleatórios em Base64), portal OAuth, identificador do aplicativo, origem canônica do painel e `OWNER_OPEN_ID` do administrador. Em instalação existente, preserve o arquivo e a senha do volume. A porta padrão do painel fica em loopback. Proteja com ACL NTFS a configuração do agente, o arquivo de ambiente, o diretório do inventário e os backups.
 
 Em instalação nova execute `docker compose up -d --build`. Em instalações existentes, salve novamente o token Cloudflare para adotar a criptografia. Guarde a chave protegida junto à estratégia de backup. Em produção, execute o procedimento de publicação abaixo. A inicialização do backend no Compose aplica a migração PostgreSQL em `drizzle/postgres`. A migração inicial adota tabelas PostgreSQL preexistentes com esquema compatível. Teste primeiro uma cópia restaurada se houver alterações manuais ou se o banco tiver origem MySQL. O histórico de SQL MySQL permanece no repositório para referência.
 
@@ -72,4 +72,4 @@ Compare-Object (Get-Content $active) (Get-Content $candidate)
 
 Registre a disponibilidade de todas as rotas afetadas antes da aplicação. Em janela autorizada, faça backup com `Copy-Item`, aplique o candidato e reinicie o serviço correto. Valide todas as origens locais e domínios públicos. Se uma rota regredir, restaure a cópia de backup, valide o YAML, reinicie o serviço e verifique novamente todos os sistemas atendidos.
 
-Para triagem de instâncias Cloudflared, compare o estado de `Get-Service cloudflared`, os processos `Get-Process cloudflared` e os containers do Docker com as conexões no Zero Trust. A execução simultânea, sozinha, é insuficiente para atribuir cada conexão a uma instância.
+A página Cloudflare lista túneis e resume conexões quando a conta e o token permitem a leitura. Para triagem de instâncias Cloudflared, compare o estado de `Get-Service cloudflared`, os processos `Get-Process cloudflared` e os containers do Docker com as conexões no Zero Trust. A execução simultânea, sozinha, é insuficiente para atribuir cada conexão a uma instância.

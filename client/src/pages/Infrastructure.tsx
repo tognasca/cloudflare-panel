@@ -23,6 +23,10 @@ function probeLabel(probe: { ok: boolean; code: number | null; reason: string | 
   return `${result} · ${probe.latencyMs} ms`;
 }
 
+const gib = (value: number) => `${(value / 1024 ** 3).toLocaleString("pt-BR", {
+  maximumFractionDigits: 1,
+})} GiB`;
+
 export default function Infrastructure() {
   const inventory = trpc.infrastructure.inventory.useQuery(undefined, { refetchInterval: 15_000 });
   const data = inventory.data?.data;
@@ -73,6 +77,22 @@ export default function Infrastructure() {
           </div>
         ))}
       </div>
+
+      {data?.host && (
+        <section aria-labelledby="host-title" className="space-y-3">
+          <h2 id="host-title" className="text-lg font-semibold">Servidor</h2>
+          <dl className="grid gap-3 rounded-lg border bg-card p-4 text-sm sm:grid-cols-3">
+            <div><dt className="text-muted-foreground">CPU</dt><dd>{data.host.cpuPercent == null ? "—" : `${data.host.cpuPercent.toFixed(1)}%`}</dd></div>
+            <div><dt className="text-muted-foreground">Memória em uso</dt><dd>{gib(data.host.memoryTotalBytes - data.host.memoryFreeBytes)} / {gib(data.host.memoryTotalBytes)}</dd></div>
+            <div><dt className="text-muted-foreground">Armazenamento livre</dt><dd>{data.host.storage ? gib(data.host.storage.freeBytes) : "Indisponível"}</dd></div>
+          </dl>
+          {data.resources && (
+            <p className="text-sm text-muted-foreground">
+              {data.resources.images?.length ?? "—"} imagens · {data.resources.networks?.length ?? "—"} redes · {data.resources.volumes?.length ?? "—"} volumes
+            </p>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="systems-title" className="space-y-4">
         <h2 id="systems-title" className="text-lg font-semibold">Sistemas</h2>
@@ -134,6 +154,11 @@ export default function Infrastructure() {
       </section>
       <section aria-labelledby="containers-title">
         <h2 id="containers-title" className="mb-4 text-lg font-semibold">Containers e portas</h2>
+        {data?.portConflicts.map(conflict => (
+          <p role="status" key={conflict.port} className="mb-2 rounded border border-amber-500/40 p-3 text-sm">
+            Conflito potencial em {conflict.port} · {conflict.containers.map(name => name.replace(/^\//, "")).join(", ")}
+          </p>
+        ))}
         {data?.containers?.length === 0 && <p className="text-muted-foreground">Nenhum container encontrado.</p>}
         <ul className="divide-y rounded-lg border bg-card">
           {data?.containers?.map(container => {

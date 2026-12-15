@@ -1,5 +1,6 @@
 import { open } from "node:fs/promises";
 import { z } from "zod";
+import { findPortConflicts } from "../port-conflicts";
 import { protectedProcedure, router } from "../_core/trpc";
 
 const container = z.object({
@@ -19,6 +20,15 @@ const snapshot = z.object({
     openedAt: z.iso.datetime(), closedAt: z.iso.datetime().nullable(), lastSeenAt: z.iso.datetime(),
   })),
   containers: z.array(container).nullable(),
+  resources: z.object({
+    images: z.array(z.string()).nullable(), networks: z.array(z.string()).nullable(),
+    volumes: z.array(z.string()).nullable(),
+  }).nullish(),
+  host: z.object({
+    cpuPercent: z.number().nullable(), memoryFreeBytes: z.number(), memoryTotalBytes: z.number(),
+    storage: z.object({ totalBytes: z.number(), freeBytes: z.number() }).nullable(),
+    uptimeSeconds: z.number(),
+  }).optional(),
   cloudflaredWindowsService: z.string().nullable(),
   projects: z.array(z.object({
     name: z.string(), composeFiles: z.array(z.string()),
@@ -47,7 +57,7 @@ export const infrastructureRouter = router({
         const data = snapshot.parse(JSON.parse(buffer.toString("utf8", 0, bytesRead)));
         const age = Date.now() - Date.parse(data.observedAt);
         const status = age < -60_000 || age > 120_000 ? "stale" as const : "current" as const;
-        return { status, data };
+        return { status, data: { ...data, portConflicts: findPortConflicts(data.containers ?? []) } };
       } finally {
         await file.close();
       }

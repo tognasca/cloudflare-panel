@@ -13,6 +13,9 @@ async function startServer() {
   if (process.env.NODE_ENV === "production" && process.env.DISABLE_AUTH === "true") {
     throw new Error("DISABLE_AUTH must not be enabled in production");
   }
+  if (process.env.NODE_ENV === "production" && Buffer.byteLength(process.env.JWT_SECRET ?? "") < 32) {
+    throw new Error("JWT_SECRET must contain at least 32 bytes in production");
+  }
   if (process.env.MIGRATE_ON_START === "true") await migrateDatabase();
   const app = express();
   const server = createServer(app);
