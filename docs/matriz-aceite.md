@@ -51,3 +51,5 @@ A tela revisa e enfileira publicações assinadas para imagens OCI. O agente ace
 O Compose gerado foi executado em projeto Docker descartável. A aplicação respondeu ao health check local e o PostgreSQL respondeu a uma consulta SQL. A suíte encerrou com 44 testes automatizados e quatro cenários Playwright aprovados.
 
 A publicação foi percorrida dinamicamente a partir do formulário em Chromium. O agente leu o trabalho assinado, gerou `compose.yml`, iniciou Nginx e PostgreSQL no Docker do Cloud, integrou a porta ao gateway de teste e exibiu **Publicado** após a sondagem. O PostgreSQL respondeu a `SELECT 1`. O gateway confirmou a regra nova, a preservação da regra anterior e o apontamento DNS de teste. A execução usa um adaptador Cloudflare isolado e sua evidência omite credenciais.
+
+O agente também permite gerenciamento do ingress do Windows por YAML. Um teste isolado confirmou a rejeição de candidato inválido, a preservação dos comentários e das rotas e a restauração exata do conteúdo original. O serviço do Windows e o DNS da zona real aguardam homologação no host.

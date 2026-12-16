@@ -88,14 +88,14 @@ A página **Nova publicação** prepara e envia pelo agente uma imagem OCI fixad
 
 ### Habilitação inicial
 
-Use um Tunnel Cloudflare **gerenciado remotamente** criado para homologação, já conectado à máquina do agente. A conta Cloudflare, a zona e o Tunnel são fixados pelo operador. A rota aponta para o loopback do conector, então confirme que o conector relevante está no host Docker que vai receber a aplicação. Um Tunnel cuja configuração reside no YAML do serviço Windows precisa de uma implantação separada antes de usar este fluxo.
+Use um Tunnel Cloudflare de homologação já conectado à máquina do agente. Para gerenciamento por YAML no Windows, siga também a configuração local abaixo. A conta Cloudflare, a zona e o Tunnel são fixados pelo operador. A rota aponta para o loopback do conector, então confirme que o conector relevante está no host Docker que vai receber a aplicação.
 
 1. Crie um diretório privado de fila, por exemplo `C:/git/cloudflare-panel/.publication-queue`. Use ACLs para que somente a identidade do agente e o backend do painel tenham acesso. Configure `"publicationQueue"` no `ops/agent.json` com esse caminho no Windows.
 2. Configure o mesmo `CFP_PUBLISH_KEY` aleatório de ao menos 32 bytes no ambiente do agente e no `.env` protegido do painel. Defina também `CFP_PUBLISH_QUEUE_HOST` no `.env` com o diretório da fila. Inicie o backend usando `docker compose -f docker-compose.yml -f docker-compose.publication.yml up -d --build` no ambiente isolado.
 3. No ambiente da conta que executa a tarefa do agente, configure `CFP_PUBLISH_CF_TOKEN`, `CFP_PUBLISH_CF_ACCOUNT`, `CFP_PUBLISH_CF_ZONE`, `CFP_PUBLISH_CF_TUNNEL`, `CFP_PUBLISH_DOMAIN` e `CFP_PUBLISH_IMAGE_PREFIXES`. Use um token dedicado para editar apenas os recursos necessários, com permissões para Tunnel na conta e DNS na zona. Os prefixos são separados por vírgulas e delimitam os registries ou organizações autorizados, por exemplo `ghcr.io/minha-organizacao`. Para imagens privadas, autentique previamente o contexto Docker do usuário da tarefa.
 4. Reinicie a tarefa e entre como administrador. Abra **Nova publicação**, revise a imagem com digest, o domínio, as portas, o endpoint de saúde e a opção de banco. Clique em **Confirmar e publicar**. Use um hostname novo e uma porta livre para a homologação.
 
-A revisão gera a solicitação na fila. A verificação de conflitos no Docker e Cloudflare ocorre no agente. Históricos e backups do agente ficam em `ops/.publications` junto à configuração e devem receber ACLs restritas. Em caso de estado **Confira o rollback no servidor**, use a configuração de ingress salva para comparar com a atual e confira o registro DNS identificado pelo ID da publicação. A API do Tunnel recebe a configuração completa. Mantenha um único operador de escrita no Tunnel durante a publicação. Uma interrupção do agente no meio da operação pode exigir verificação manual antes de reenviar.
+A revisão gera a solicitação na fila. A verificação de conflitos no Docker e Cloudflare ocorre no agente. Históricos e backups do agente ficam em `ops/.publications` junto à configuração e devem receber ACLs restritas. Em caso de estado **Confira o rollback no servidor**, use a configuração de ingress salva para comparar com a atual e confira o registro DNS identificado pelo ID da publicação. No modo remoto, a API do Tunnel recebe a configuração completa. Mantenha um único operador de escrita no Tunnel durante a publicação. Uma interrupção do agente no meio da operação pode exigir verificação manual antes de reenviar.
 
 A versão publica imagens prontas. Build a partir de Git, configuração de variáveis arbitrárias pela interface e rollback manual de uma publicação concluída ainda dependem de etapas operacionais próprias.
 
@@ -115,3 +115,9 @@ CFP_TEST_PUBLICATION_IMAGE="$(docker image inspect nginxinc/nginx-unprivileged:a
 ```
 
 Use uma fila temporária nova em cada execução. O teste remove o projeto Docker descartável, incluindo o volume do teste. O arquivo `publication-evidence.json` no diretório de resultados do Playwright contém a porta, o ingress e o resultado, sem o conteúdo do Compose que armazena a senha do banco.
+
+### Tunnel gerenciado por YAML no Windows
+
+O agente também aceita um Tunnel local cujo YAML está no Windows. Configure `CFP_PUBLISH_LOCAL_CONFIG` com o caminho absoluto do YAML usado pelo serviço `cloudflared`, e `CFP_PUBLISH_CLOUDFLARED_BIN` com o caminho absoluto do executável. Instale as dependências do repositório da tarefa com `corepack pnpm install --prod --frozen-lockfile` para disponibilizar o parser YAML. O método da fila e as variáveis do Tunnel, zona, domínio e imagem continuam os mesmos. O token de API deve permitir ler o Tunnel e editar DNS na zona. A identidade da tarefa precisa conseguir ler o YAML, substituir o arquivo no diretório e reiniciar o serviço `cloudflared`.
+
+O agente confere se o ID do Tunnel no YAML coincide com o ID configurado e se o Tunnel está saudável. Faz backup do YAML, valida o candidato com o executável Cloudflared e confere novamente o conteúdo ativo antes de substituí-lo. A publicação reinicia o serviço do conector. Faça a primeira execução em um Tunnel de homologação. O JSON de credenciais fica no Windows e o caminho até ele permanece no YAML. O token de API é configurado no ambiente da tarefa em `CFP_PUBLISH_CF_TOKEN`.

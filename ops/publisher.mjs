@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual, promisify } from "node:util";
+import { localTunnel } from "./local-tunnel.mjs";
 import { parsePublication, savePublicationJson, verifyPublication } from "./publish-protocol.mjs";
 
 const execute = promisify(execFile);
@@ -88,26 +89,32 @@ export async function publish(job, path, settings, progress, adapters = {}) {
   let recordId;
   await progress("preflight");
   const current = await cf(tunnel);
-  if (current.config_src !== "cloudflare" || current.status !== "healthy") throw new Error("Tunnel remoto indisponível");
-  const { config: original } = await cf(configPath);
+  if (current.config_src !== (settings.localConfig ? "local" : "cloudflare") || current.status !== "healthy") {
+    throw new Error("Tunnel indisponível ou com modo de gerenciamento diferente");
+  }
+  const local = settings.localConfig ? await localTunnel(settings, adapters) : null;
+  const readConfig = () => local ? local.read() : cf(configPath);
+  const applyConfig = config => local ? local.apply(config) : cf(configPath, "PUT", { config });
+  const { config: original } = await readConfig();
   const candidate = insertIngress(original, spec.hostname, spec.port);
   const existing = await cf(`${dns}?name=${encodeURIComponent(spec.hostname)}`);
   if (existing.length) throw new Error("O hostname já possui DNS");
   const { stdout } = await docker(["ps", "-aq", "--filter", `label=com.docker.compose.project=${project}`]);
   if (stdout.trim()) throw new Error("O projeto Docker já existe");
   await writeFile(file, JSON.stringify(composeFor(spec, randomBytes(24).toString("hex")), null, 2), { flag: "wx", mode: 0o600 });
-  await writeFile(join(path, "ingress-backup.json"), JSON.stringify(original), { flag: "wx", mode: 0o600 });
+  if (local) await local.backup(join(path, "ingress-backup.yml"));
+  else await writeFile(join(path, "ingress-backup.json"), JSON.stringify(original), { flag: "wx", mode: 0o600 });
   try {
     await progress("starting");
     started = true;
     await compose("up", "-d", "--wait", "--wait-timeout", "100");
     await progress("local_check");
     await checkHttp(`http://127.0.0.1:${spec.port}${spec.healthPath}`);
-    const latest = await cf(configPath);
+    const latest = await readConfig();
     if (!isDeepStrictEqual(latest.config, original)) throw new Error("O Tunnel mudou durante a publicação");
     await progress("routing");
     configApplied = true;
-    await cf(configPath, "PUT", { config: candidate });
+    await applyConfig(candidate);
     const record = await cf(dns, "POST", {
       type: "CNAME", name: spec.hostname, content: `${settings.tunnel}.cfargotunnel.com`, proxied: true, ttl: 1,
       comment: `Cloudflare Panel ${job.id}`,
@@ -126,8 +133,8 @@ export async function publish(job, path, settings, progress, adapters = {}) {
         if (owned && /^[a-f0-9]{32}$/.test(owned.id)) await cf(`${dns}/${owned.id}`, "DELETE");
       } catch { clean = false; }
       try {
-        const latest = await cf(configPath);
-        if (isDeepStrictEqual(latest.config, candidate)) await cf(configPath, "PUT", { config: original });
+        const latest = await readConfig();
+        if (isDeepStrictEqual(latest.config, candidate)) await applyConfig(original);
         else if (!isDeepStrictEqual(latest.config, original)) clean = false;
       } catch { clean = false; }
     }
@@ -143,11 +150,13 @@ export async function processPublications(directory, privateDirectory, env = pro
     key: env.CFP_PUBLISH_KEY, token: env.CFP_PUBLISH_CF_TOKEN,
     account: env.CFP_PUBLISH_CF_ACCOUNT, zone: env.CFP_PUBLISH_CF_ZONE,
     tunnel: env.CFP_PUBLISH_CF_TUNNEL, domain: env.CFP_PUBLISH_DOMAIN,
+    localConfig: env.CFP_PUBLISH_LOCAL_CONFIG, cloudflaredBin: env.CFP_PUBLISH_CLOUDFLARED_BIN,
     imagePrefixes: (env.CFP_PUBLISH_IMAGE_PREFIXES ?? "").split(",").map(prefix => prefix.trim()).filter(Boolean),
   };
   if (Buffer.byteLength(settings.key ?? "") < 32 || !settings.token ||
       ![settings.account, settings.zone].every(id => /^[a-f0-9]{32}$/.test(id ?? "")) ||
-      !uuid.test(settings.tunnel ?? "") || !settings.domain || !settings.imagePrefixes.length) return;
+      !uuid.test(settings.tunnel ?? "") || !settings.domain || !settings.imagePrefixes.length ||
+      (settings.localConfig && (!settings.cloudflaredBin || process.platform !== "win32"))) return;
   const jobs = await readdir(directory).catch(error => {
     if (error.code === "ENOENT") return [];
     throw error;
