@@ -1,3 +1,4 @@
+import LocalLogin from "./LocalLogin";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { useLocation } from "wouter";
@@ -54,11 +55,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <section className="cad-frame p-8 text-center space-y-4" aria-label="Acesso ao painel">
           <h1 className="font-display text-2xl">Cloudflare Panel</h1>
           {error && <p role="alert">Falha ao consultar a sessão.</p>}
-          {loginUrl ? (
-            <a className="text-primary underline" href={loginUrl}>Entrar</a>
-          ) : (
-            <p>Configure o portal OAuth para acessar o painel.</p>
-          )}
+          <LocalLogin oauthUrl={loginUrl} />
         </section>
       </main>
     );

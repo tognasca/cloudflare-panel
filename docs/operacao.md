@@ -121,3 +121,9 @@ Use uma fila temporária nova em cada execução. O teste remove o projeto Docke
 O agente também aceita um Tunnel local cujo YAML está no Windows. Configure `CFP_PUBLISH_LOCAL_CONFIG` com o caminho absoluto do YAML usado pelo serviço `cloudflared`, e `CFP_PUBLISH_CLOUDFLARED_BIN` com o caminho absoluto do executável. Instale as dependências do repositório da tarefa com `corepack pnpm install --prod --frozen-lockfile` para disponibilizar o parser YAML. O método da fila e as variáveis do Tunnel, zona, domínio e imagem continuam os mesmos. O token de API deve permitir ler o Tunnel e editar DNS na zona. A identidade da tarefa precisa conseguir ler o YAML, substituir o arquivo no diretório e reiniciar o serviço `cloudflared`.
 
 O agente confere se o ID do Tunnel no YAML coincide com o ID configurado e se o Tunnel está saudável. Faz backup do YAML, valida o candidato com o executável Cloudflared e confere novamente o conteúdo ativo antes de substituí-lo. A publicação reinicia o serviço do conector. Faça a primeira execução em um Tunnel de homologação. O JSON de credenciais fica no Windows e o caminho até ele permanece no YAML. O token de API é configurado no ambiente da tarefa em `CFP_PUBLISH_CF_TOKEN`.
+
+### Login local no NoteAde
+
+Na pasta ativa do painel, execute `node ops/generate-local-admin.mjs`. Guarde a senha gerada e copie somente a linha `PANEL_LOCAL_ADMIN_HASH=...` para o `.env`. Use uma única entrada para essa variável. Preserve as demais configurações e recrie o backend com o mesmo nome de projeto e os mesmos arquivos Compose da instalação. A tela passa a oferecer **Senha do administrador**. A conta local tem acesso administrativo e a sessão dura oito horas.
+
+A senha fica com o operador. O painel armazena o hash Scrypt no arquivo de ambiente. Para trocar a senha, gere outro hash e recrie o backend. A troca invalida sessões locais anteriores. Use `http://127.0.0.1` no servidor ou o domínio HTTPS autorizado do painel.

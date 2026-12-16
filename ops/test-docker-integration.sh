@@ -44,6 +44,15 @@ runtime_args=()
 if [[ ${CFP_TEST_HOST_BUILD:-false} == true ]]; then
   runtime_args=(--mount "type=bind,source=$PWD,target=/app,readonly")
 fi
+if [[ ${CFP_TEST_LOCAL_LOGIN:-false} == true ]]; then
+  local_password="$(openssl rand -hex 24)"
+  local_hash=$(LOCAL_TEST_PASSWORD="$local_password" node --input-type=module -e '
+    import { randomBytes, scryptSync } from "node:crypto";
+    const salt = randomBytes(16);
+    console.log(`scrypt:${salt.toString("hex")}:${scryptSync(process.env.LOCAL_TEST_PASSWORD, salt, 64).toString("hex")}`);
+  ')
+  runtime_args+=(-e "PANEL_LOCAL_ADMIN_HASH=$local_hash")
+fi
 test_port=$(node -e 'require("node:net").createServer().listen(0, "127.0.0.1", function () { console.log(this.address().port); this.close(); });')
 docker run -d --name "$backend" --network "$project" -p "127.0.0.1:$test_port:3001" \
   --label "com.docker.compose.project=$project" --label com.docker.compose.service=backend \
@@ -67,6 +76,34 @@ docker exec "$db" psql -v ON_ERROR_STOP=1 -U panel -d panel -c \
   'INSERT INTO users ("openId", name) VALUES ('"'"'integration'"'"', '"'"'Preservado'"'"');' >/dev/null
 [[ $(docker exec "$db" psql -At -U panel -d panel -c 'SELECT count(*) FROM drizzle.__drizzle_migrations') == 1 ]]
 echo 'Migração PostgreSQL e prontidão inicial: OK'
+
+if [[ ${CFP_TEST_LOCAL_LOGIN:-false} == true ]]; then
+  LOCAL_TEST_URL="http://$address" LOCAL_TEST_PASSWORD="$local_password" node --input-type=module <<'NODE'
+import { chromium, expect } from "@playwright/test";
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
+try {
+  const page = await browser.newPage();
+  await page.goto(process.env.LOCAL_TEST_URL);
+  const password = page.getByLabel("Senha do administrador");
+  await password.fill("incorrect");
+  await page.getByRole("button", { name: "Entrar no painel" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Senha incorreta.");
+  await password.fill(process.env.LOCAL_TEST_PASSWORD);
+  await page.getByRole("button", { name: "Entrar no painel" }).click();
+  await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
+  await page.goto(process.env.LOCAL_TEST_URL + "/publication");
+  await expect(page.getByRole("heading", { name: "Nova publicação" })).toBeVisible();
+  await expect(page.getByText("Configure a fila e a chave do agente no servidor.")).toBeVisible();
+  await page.getByRole("button", { name: /sair/i }).click();
+  await expect(password).toBeVisible();
+  await page.reload();
+  await expect(password).toBeVisible();
+} finally {
+  await browser.close();
+}
+NODE
+  echo 'Login local, acesso administrativo e logout em Chromium: OK'
+fi
 
 docker stop "$db" >/dev/null
 [[ $(curl --silent --max-time 12 -o /dev/null -w '%{http_code}' "$probe") == 503 ]]

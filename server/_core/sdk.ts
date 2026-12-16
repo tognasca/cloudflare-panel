@@ -1,3 +1,4 @@
+import { LOCAL_ADMIN_ID, localAdminSessionAppId } from "./local-auth";
 import { AXIOS_TIMEOUT_MS, COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { ForbiddenError } from "@shared/_core/errors";
 import axios, { type AxiosInstance } from "axios";
@@ -215,7 +216,7 @@ class SDKServer {
       if (
         !isNonEmptyString(openId) ||
         !isNonEmptyString(appId) ||
-        appId !== ENV.appId ||
+        (openId === LOCAL_ADMIN_ID ? appId !== localAdminSessionAppId() : appId !== ENV.appId) ||
         !isNonEmptyString(name)
       ) {
         console.warn("[Auth] Session payload missing required fields");
@@ -271,10 +272,15 @@ class SDKServer {
     const signedInAt = new Date();
     let user = await db.getUserByOpenId(sessionUserId);
 
+    if (sessionUserId === LOCAL_ADMIN_ID && user?.loginMethod !== "local") {
+      throw ForbiddenError("Local user not found");
+    }
+
     // If user not in DB, sync from OAuth server automatically
     if (!user) {
       try {
         const userInfo = await this.getUserInfoWithJwt(sessionCookie ?? "");
+        if (userInfo.openId === LOCAL_ADMIN_ID) throw ForbiddenError("Reserved local identity");
         await db.upsertUser({
           openId: userInfo.openId,
           name: userInfo.name || null,

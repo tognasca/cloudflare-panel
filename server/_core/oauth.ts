@@ -1,3 +1,4 @@
+import { LOCAL_ADMIN_ID } from "./local-auth";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import type { Express, Request, Response } from "express";
 import * as db from "../db";
@@ -24,7 +25,7 @@ export function registerOAuthRoutes(app: Express) {
       const tokenResponse = await sdk.exchangeCodeForToken(code, state);
       const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
 
-      if (!userInfo.openId) {
+      if (!userInfo.openId || userInfo.openId === LOCAL_ADMIN_ID) {
         res.status(400).json({ error: "openId missing from user info" });
         return;
       }
