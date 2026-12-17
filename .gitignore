@@ -124,3 +124,6 @@ ops/incident-webhook-state.json
 
 ops/.publications/
 .publication-queue/
+
+.env.credential-rotation
+.env.credential-rotation.tmp

@@ -127,3 +127,15 @@ O agente confere se o ID do Tunnel no YAML coincide com o ID configurado e se o 
 Na pasta ativa do painel, execute `node ops/generate-local-admin.mjs`. Guarde a senha gerada e copie somente a linha `PANEL_LOCAL_ADMIN_HASH=...` para o `.env`. Use uma única entrada para essa variável. Preserve as demais configurações e recrie o backend com o mesmo nome de projeto e os mesmos arquivos Compose da instalação. A tela passa a oferecer **Senha do administrador**. A conta local tem acesso administrativo e a sessão dura oito horas.
 
 A senha fica com o operador. O painel armazena o hash Scrypt no arquivo de ambiente. Para trocar a senha, gere outro hash e recrie o backend. A troca invalida sessões locais anteriores. Use `http://127.0.0.1` no servidor ou o domínio HTTPS autorizado do painel.
+
+### Corrigir e rotacionar credenciais do painel
+
+No diretório ativo da instalação de validação, com o PostgreSQL em execução, rode:
+
+```powershell
+node .\ops\repair-panel-secrets.mjs -p cloudflare-panel-validacao -f docker-compose.yml -f compose.validacao.yml
+```
+
+Inclua `-f docker-compose.publication.yml` se a instalação o usa. O reparo testa autenticação no PostgreSQL, troca a senha da conta do painel, corrige chaves de criptografia inválidas, troca a chave de sessão e gera uma senha local nova. O backend é recriado com o banco existente. Guarde a senha exibida no terminal para o próximo login. Se houver uma interrupção, repita com os mesmos argumentos e preserve o arquivo local `.env.credential-rotation` enquanto o reparo estiver pendente.
+
+Revogue tokens Cloudflare expostos na conta Cloudflare. Cadastre o substituto em **Configurações** e atualize o ambiente do agente se o mesmo token também estiver em `CFP_PUBLISH_CF_TOKEN`.
