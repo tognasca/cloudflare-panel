@@ -1,3 +1,4 @@
+import { portAvailable, runPublicationTool } from "./publication-tools.mjs";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -8,6 +9,9 @@ import { localTunnel } from "./local-tunnel.mjs";
 import { parsePublication, savePublicationJson, verifyPublication } from "./publish-protocol.mjs";
 
 const execute = promisify(execFile);
+const runDocker = args => execute("docker", args, {
+  timeout: 180000, windowsHide: true, maxBuffer: 1024 * 1024,
+});
 const uuid = /^[a-f0-9-]{36}$/;
 
 export function insertIngress(config, hostname, port) {
@@ -79,15 +83,17 @@ export async function publish(job, path, settings, progress, adapters = {}) {
   const configPath = `${tunnel}/configurations`;
   const project = `cfp-${spec.name}`;
   const file = join(path, "compose.yml");
-  const docker = adapters.docker ?? (args => execute("docker", args, {
-    timeout: 180000, windowsHide: true, maxBuffer: 1024 * 1024,
-  }));
+  const docker = adapters.docker ?? runDocker;
   const checkHttp = adapters.checkHttp ?? waitHttp;
   const compose = (...args) => docker(["compose", "--project-name", project, "-f", file, ...args]);
   let started = false;
   let configApplied = false;
   let recordId;
   await progress("preflight");
+  if (!await (adapters.portAvailable ?? portAvailable)(spec.port)) {
+    await progress("port_unavailable");
+    return;
+  }
   const current = await cf(tunnel);
   if (current.config_src !== (settings.localConfig ? "local" : "cloudflare") || current.status !== "healthy") {
     throw new Error("Tunnel indisponível ou com modo de gerenciamento diferente");
@@ -153,10 +159,11 @@ export async function processPublications(directory, privateDirectory, env = pro
     localConfig: env.CFP_PUBLISH_LOCAL_CONFIG, cloudflaredBin: env.CFP_PUBLISH_CLOUDFLARED_BIN,
     imagePrefixes: (env.CFP_PUBLISH_IMAGE_PREFIXES ?? "").split(",").map(prefix => prefix.trim()).filter(Boolean),
   };
-  if (Buffer.byteLength(settings.key ?? "") < 32 || !settings.token ||
-      ![settings.account, settings.zone].every(id => /^[a-f0-9]{32}$/.test(id ?? "")) ||
-      !uuid.test(settings.tunnel ?? "") || !settings.domain || !settings.imagePrefixes.length ||
-      (settings.localConfig && (!settings.cloudflaredBin || process.platform !== "win32"))) return;
+  if (Buffer.byteLength(settings.key ?? "") < 32) return;
+  const publishConfigured = settings.token &&
+    [settings.account, settings.zone].every(id => /^[a-f0-9]{32}$/.test(id ?? "")) &&
+    uuid.test(settings.tunnel ?? "") && settings.domain && settings.imagePrefixes.length &&
+    (!settings.localConfig || (settings.cloudflaredBin && process.platform === "win32"));
   const jobs = await readdir(directory).catch(error => {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -166,8 +173,8 @@ export async function processPublications(directory, privateDirectory, env = pro
     const id = filename.slice(0, -".request.json".length);
     if (!uuid.test(id)) continue;
     const path = resolve(privateDirectory, id);
-    const progress = status => savePublicationJson(join(directory, `${id}.result.json`), {
-      id, status, updatedAt: new Date().toISOString(),
+    const progress = (status, result) => savePublicationJson(join(directory, `${id}.result.json`), {
+      id, status, result, updatedAt: new Date().toISOString(),
     });
     let job;
     try {
@@ -180,9 +187,17 @@ export async function processPublications(directory, privateDirectory, env = pro
       throw error;
     }
     try {
-      await publish(job, path, settings, progress, adapters);
+      if (job.tool) {
+        await progress("tool_check");
+        const result = await runPublicationTool(job.tool, settings, adapters?.docker ?? runDocker);
+        await progress("tool_ready", result);
+      } else if (publishConfigured) {
+        await publish(job, path, settings, progress, adapters);
+      } else {
+        await progress("agent_configuration_missing");
+      }
     } catch {
-      await progress("rejected");
+      await progress(job.tool ? "tool_failed" : "rejected");
     }
     break;
   }

@@ -34,3 +34,23 @@ test("reviews a publication and submits it to the agent queue", async ({ page })
   await page.getByRole("button", { name: "Confirmar e publicar" }).click();
   await expect(page.getByRole("status")).toHaveText("Aguardando agente");
 });
+
+test("shows guidance in light theme and uses a verified port suggestion", async ({ page }) => {
+  await page.goto("/publication");
+  await page.getByRole("button", { name: "Ativar tema claro" }).click();
+  await expect(page.getByText("Copie a referência do registro Docker.", { exact: false })).toBeVisible();
+
+  const id = "ea052a62-d779-483a-9cf3-55942a1f1f26";
+  await page.route("**/api/trpc/publication.tool?*", route => route.fulfill({
+    json: [{ result: { data: { json: { id } } } }],
+  }));
+  await page.route("**/api/trpc/publication.status?*", route => route.fulfill({
+    json: [{ result: { data: { json: { id, status: "tool_ready", result: { ports: [5187, 5188], available: false } } } } }],
+  }));
+  await page.getByRole("button", { name: "Verificar e sugerir" }).click();
+  await expect(page.getByText("Porta em uso ou indisponível. Selecione outra.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Revisar publicação" })).toBeDisabled();
+  await page.getByRole("button", { name: "5187", exact: true }).click();
+  await expect(page.getByLabel("Porta local", { exact: true })).toHaveValue("5187");
+  await expect(page.getByRole("button", { name: "Revisar publicação" })).toBeEnabled();
+});

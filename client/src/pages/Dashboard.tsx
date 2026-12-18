@@ -7,12 +7,12 @@ function StatCard({ label, value, sub, color }: { label: string; value: string |
   return (
     <div
       className="cad-frame p-5 relative"
-      style={{ background: "oklch(0.14 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+      style={{ background: "var(--card)", border: "1px solid var(--border)" }}
     >
-      <div className="font-display text-xs tracking-widest mb-2" style={{ color: color || "oklch(0.72 0.18 210)" }}>
+      <div className="font-display text-xs tracking-widest mb-2" style={{ color: color || "var(--primary)" }}>
         {label}
       </div>
-      <div className="font-display text-3xl font-bold" style={{ color: color || "oklch(0.90 0.10 210)" }}>
+      <div className="font-display text-3xl font-bold" style={{ color: color || "var(--foreground)" }}>
         {value}
       </div>
       {sub && <div className="font-mono-tech text-xs mt-1" style={{ color: "oklch(0.55 0.06 230)" }}>{sub}</div>}
@@ -33,7 +33,7 @@ function ZoneRow({ zone, onNavigate }: { zone: { id: string; name: string; statu
         <div className="flex items-center gap-2">
           <div
             className="w-2 h-2 rounded-full pulse-dot"
-            style={{ background: isActive ? "oklch(0.70 0.18 145)" : isPaused ? "oklch(0.80 0.18 75)" : "oklch(0.60 0.22 25)" }}
+            style={{ background: isActive ? "var(--status-success)" : isPaused ? "var(--status-warning)" : "var(--status-error)" }}
           />
           <span className="font-mono-tech text-sm">{zone.name}</span>
         </div>
@@ -42,9 +42,9 @@ function ZoneRow({ zone, onNavigate }: { zone: { id: string; name: string; statu
         <span
           className="font-mono-tech text-xs px-2 py-1"
           style={{
-            background: isActive ? "oklch(0.70 0.18 145 / 0.15)" : isPaused ? "oklch(0.80 0.18 75 / 0.15)" : "oklch(0.60 0.22 25 / 0.15)",
-            border: `1px solid ${isActive ? "oklch(0.70 0.18 145 / 0.4)" : isPaused ? "oklch(0.80 0.18 75 / 0.4)" : "oklch(0.60 0.22 25 / 0.4)"}`,
-            color: isActive ? "oklch(0.70 0.18 145)" : isPaused ? "oklch(0.80 0.18 75)" : "oklch(0.60 0.22 25)",
+            background: isActive ? "color-mix(in oklab, var(--status-success) 15%, transparent)" : isPaused ? "color-mix(in oklab, var(--status-warning) 15%, transparent)" : "color-mix(in oklab, var(--status-error) 15%, transparent)",
+            border: `1px solid ${isActive ? "color-mix(in oklab, var(--status-success) 40%, transparent)" : isPaused ? "color-mix(in oklab, var(--status-warning) 40%, transparent)" : "color-mix(in oklab, var(--status-error) 40%, transparent)"}`,
+            color: isActive ? "var(--status-success)" : isPaused ? "var(--status-warning)" : "var(--status-error)",
           }}
         >
           {isPaused ? "PAUSADO" : zone.status.toUpperCase()}
@@ -75,7 +75,7 @@ export default function Dashboard() {
       {/* Header */}
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-1 h-8" style={{ background: "oklch(0.72 0.18 210)" }} />
+          <div className="w-1 h-8" style={{ background: "var(--primary)" }} />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-widest text-glow">DASHBOARD</h1>
             <p className="font-mono-tech text-xs text-muted-foreground mt-1">
@@ -84,28 +84,28 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2 mt-3">
-          <div className="h-px flex-1" style={{ background: "oklch(0.28 0.10 240)" }} />
+          <div className="h-px flex-1" style={{ background: "var(--border)" }} />
           <span className="font-mono-tech text-xs text-muted-foreground opacity-50">
             {new Date().toISOString().replace("T", " ").slice(0, 19)} UTC
           </span>
-          <div className="h-px flex-1" style={{ background: "oklch(0.28 0.10 240)" }} />
+          <div className="h-px flex-1" style={{ background: "var(--border)" }} />
         </div>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-4 gap-4 mb-8">
         <StatCard label="TOTAL ZONAS" value={zones.length} sub="zonas registradas" />
-        <StatCard label="ATIVAS" value={activeZones} sub="em operação" color="oklch(0.70 0.18 145)" />
-        <StatCard label="PAUSADAS" value={pausedZones} sub="suspensas" color="oklch(0.80 0.18 75)" />
-        <StatCard label="SISTEMA" value="ONLINE" sub="API conectada" color="oklch(0.72 0.18 210)" />
+        <StatCard label="ATIVAS" value={activeZones} sub="em operação" color="var(--status-success)" />
+        <StatCard label="PAUSADAS" value={pausedZones} sub="suspensas" color="var(--status-warning)" />
+        <StatCard label="SISTEMA" value="ONLINE" sub="API conectada" color="var(--primary)" />
       </div>
 
       {/* Zones table */}
       <div
         className="cad-frame"
-        style={{ background: "oklch(0.13 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+        style={{ background: "oklch(0.13 0.07 250)", border: "1px solid var(--border)" }}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: "oklch(0.28 0.10 240)" }}>
+        <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: "var(--border)" }}>
           <div className="flex items-center gap-3">
             <Globe size={16} className="text-primary" />
             <span className="font-display text-sm font-bold tracking-wider">ZONAS DNS</span>
@@ -113,7 +113,7 @@ export default function Dashboard() {
           <button
             onClick={() => zonesQuery.refetch()}
             className="flex items-center gap-2 px-3 py-1 font-mono-tech text-xs transition-all hover:text-primary"
-            style={{ border: "1px solid oklch(0.28 0.10 240)", color: "oklch(0.55 0.06 230)" }}
+            style={{ border: "1px solid var(--border)", color: "oklch(0.55 0.06 230)" }}
           >
             <RefreshCw size={12} className={zonesQuery.isFetching ? "animate-spin" : ""} />
             ATUALIZAR
@@ -132,11 +132,11 @@ export default function Dashboard() {
           <div className="p-6">
             <div
               className="flex items-center gap-3 p-4"
-              style={{ background: "oklch(0.60 0.22 25 / 0.1)", border: "1px solid oklch(0.60 0.22 25 / 0.3)" }}
+              style={{ background: "color-mix(in oklab, var(--status-error) 10%, transparent)", border: "1px solid color-mix(in oklab, var(--status-error) 30%, transparent)" }}
             >
-              <AlertTriangle size={16} style={{ color: "oklch(0.60 0.22 25)" }} />
+              <AlertTriangle size={16} style={{ color: "var(--status-error)" }} />
               <div>
-                <div className="font-display text-xs font-bold tracking-wider" style={{ color: "oklch(0.60 0.22 25)" }}>
+                <div className="font-display text-xs font-bold tracking-wider" style={{ color: "var(--status-error)" }}>
                   ERRO DE CONEXÃO
                 </div>
                 <div className="font-mono-tech text-xs mt-1 text-muted-foreground">
@@ -146,7 +146,7 @@ export default function Dashboard() {
                   <button
                     onClick={() => navigate("/settings")}
                     className="font-mono-tech text-xs mt-2 underline"
-                    style={{ color: "oklch(0.72 0.18 210)" }}
+                    style={{ color: "var(--primary)" }}
                   >
                     → Configurar token da API
                   </button>
@@ -199,7 +199,7 @@ export default function Dashboard() {
               key={action.path}
               onClick={() => navigate(action.path)}
               className="p-4 text-left transition-all duration-150 hover:glow-blue group"
-              style={{ background: "oklch(0.14 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+              style={{ background: "var(--card)", border: "1px solid var(--border)" }}
             >
               <div className="flex items-center gap-2 mb-2">
                 <Icon size={14} className="text-primary" />

@@ -61,6 +61,9 @@
   --accent: oklch(0.65 0.22 195);
   --accent-foreground: oklch(0.10 0.05 250);
   --destructive: oklch(0.60 0.22 25);
+  --status-success: oklch(0.76 0.15 150);
+  --status-warning: oklch(0.83 0.15 80);
+  --status-error: oklch(0.75 0.16 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.28 0.10 240);
   --input: oklch(0.17 0.07 250);
@@ -83,6 +86,9 @@
 
 
 :root:not(.dark) {
+  --status-success: oklch(0.42 0.13 150);
+  --status-warning: oklch(0.44 0.11 65);
+  --status-error: oklch(0.46 0.18 26);
   --background: oklch(0.97 0.012 242);
   --foreground: oklch(0.23 0.035 249);
   --card: white;

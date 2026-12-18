@@ -56,6 +56,7 @@ test("a failed public probe rolls back its DNS and ingress and stops services wi
   try {
     await publish({ id, spec }, folder, { account: "account", zone: "zone", tunnel, domain: "example.com",
       imagePrefixes: ["ghcr.io/org"] }, async status => events.push(status), {
+      portAvailable: async () => true,
       docker: async args => {
         commands.push(args);
         return { stdout: "" };

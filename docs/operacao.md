@@ -139,3 +139,11 @@ node .\ops\repair-panel-secrets.mjs -p cloudflare-panel-validacao -f docker-comp
 Inclua `-f docker-compose.publication.yml` se a instalação o usa. O reparo testa autenticação no PostgreSQL, troca a senha da conta do painel, corrige chaves de criptografia inválidas, troca a chave de sessão e gera uma senha local nova. O backend é recriado com o banco existente. Guarde a senha exibida no terminal para o próximo login. Se houver uma interrupção, repita com os mesmos argumentos e preserve o arquivo local `.env.credential-rotation` enquanto o reparo estiver pendente.
 
 Revogue tokens Cloudflare expostos na conta Cloudflare. Cadastre o substituto em **Configurações** e atualize o ambiente do agente se o mesmo token também estiver em `CFP_PUBLISH_CF_TOKEN`.
+
+### Digest e portas pela tela
+
+Em **Nova publicação**, informe uma imagem com registro e tag, como `docker.io/library/nginx:alpine`, e clique em **Resolver digest**. O pedido é executado pelo agente no registro permitido por `CFP_PUBLISH_IMAGE_PREFIXES`, com as credenciais do Docker da conta do agente quando necessárias. A resposta preenche a referência imutável com `@sha256:`. O comando requer Docker Buildx disponível no host.
+
+Use **Verificar e sugerir** para consultar a porta escolhida e outras opções disponíveis em loopback no host do agente. O agente confere novamente a porta antes de iniciar a publicação. O Compose também verifica o bind ao subir o container.
+
+O caminho padrão do serviço Cloudflared no Windows pode ser `C:\Windows\System32\config\systemprofile\.cloudflared\config.yml`. Informe o caminho do YAML ativo em `CFP_PUBLISH_LOCAL_CONFIG` no ambiente da tarefa, conforme a seção de Tunnel gerenciado por YAML. A tarefa deve conseguir substituir o arquivo e reiniciar o serviço. O upload da página de publicação YAML serve para cadastrar sites.

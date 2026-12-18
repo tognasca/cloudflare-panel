@@ -1,3 +1,4 @@
+import { parsePublicationTool } from "../../ops/publication-tools.mjs";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,17 +37,37 @@ export const publicationRouter = router({
     await savePublicationJson(join(config.directory, `${id}.request.json`), signPublication(job, config.key));
     return { id };
   }),
+  tool: adminProcedure.input(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("ports"), port: z.number().optional() }),
+    z.object({ type: z.literal("digest"), image: z.string().max(200) }),
+  ])).mutation(async ({ input, ctx }) => {
+    const config = settings();
+    if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecte o agente de publicação primeiro." });
+    let tool;
+    try { tool = parsePublicationTool(input); } catch (error) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: (error as Error).message });
+    }
+    const id = randomUUID();
+    const job = { id, actor: ctx.user!.id, expiresAt: new Date(Date.now() + 180_000).toISOString(), tool };
+    await savePublicationJson(join(config.directory, `${id}.request.json`), signPublication(job, config.key));
+    return { id };
+  }),
   status: adminProcedure.input(z.uuid()).query(async ({ input }) => {
     const config = settings();
     if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED" });
     try {
       const raw = await readFile(join(config.directory, `${input}.result.json`), "utf8");
-      return z.object({ id: z.uuid(), status: z.string().max(40), updatedAt: z.iso.datetime() }).parse(JSON.parse(raw));
+      return z.object({ id: z.uuid(), status: z.string().max(40), updatedAt: z.iso.datetime(),
+        result: z.object({
+          image: z.string().optional(), ports: z.array(z.number()).optional(),
+          available: z.boolean().nullable().optional(),
+        }).optional(),
+      }).parse(JSON.parse(raw));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       const raw = await readFile(join(config.directory, `${input}.request.json`), "utf8");
       const { expiresAt } = JSON.parse(JSON.parse(raw).body);
-      return { id: input, status: Date.parse(expiresAt) <= Date.now() ? "expired" : "queued", updatedAt: null };
+      return { id: input, status: Date.parse(expiresAt) <= Date.now() ? "expired" : "queued", updatedAt: null, result: undefined };
     }
   }),
 });

@@ -128,20 +128,25 @@ export default function Deploy() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "running":
-        return "oklch(0.70 0.20 145)";
+        return "var(--status-success)";
       case "error":
-        return "oklch(0.60 0.22 25)";
+        return "var(--status-error)";
       default:
-        return "oklch(0.80 0.18 75)";
+        return "var(--status-warning)";
     }
   };
 
   return (
     <div className="p-6 min-h-full">
+      <p className="mb-5 rounded-lg border bg-card p-4 text-sm text-card-foreground">
+        O upload aceita o YAML com a lista <code>sites</code>. Se o Cloudflared roda como serviço com
+        o <code>config.yml</code> em <code>systemprofile</code>, configure esse caminho no agente e use
+        a tela <a href="/publication" className="text-primary underline">Nova publicação</a>.
+      </p>
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-1 h-8" style={{ background: "oklch(0.72 0.18 210)" }} />
+          <div className="w-1 h-8" style={{ background: "var(--primary)" }} />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-widest text-glow">DEPLOYMENT</h1>
             <p className="font-mono-tech text-xs text-muted-foreground mt-1">
@@ -154,7 +159,7 @@ export default function Deploy() {
       {/* YAML Upload Section */}
       <div
         className="mb-6 p-4"
-        style={{ background: "oklch(0.14 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+        style={{ background: "var(--card)", border: "1px solid var(--border)" }}
       >
         <div className="flex items-center gap-2 mb-3">
           <Upload size={14} className="text-primary" />
@@ -166,14 +171,14 @@ export default function Deploy() {
           onChange={(e) => setYamlContent(e.target.value)}
           placeholder="Cole seu YAML aqui ou selecione um arquivo..."
           className="w-full h-32 p-3 font-mono-tech text-xs bg-transparent border rounded"
-          style={{ borderColor: "oklch(0.28 0.10 240)", color: "oklch(0.92 0.04 220)" }}
+          style={{ borderColor: "var(--border)", color: "oklch(0.92 0.04 220)" }}
         />
 
         <div className="flex gap-2 mt-3">
           <button
             onClick={() => fileInputRef.current?.click()}
             className="flex items-center gap-2 px-3 py-2 font-display text-xs tracking-wider transition-all"
-            style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "oklch(0.72 0.18 210)" }}
+            style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "var(--primary)" }}
           >
             <Upload size={12} />
             SELECIONAR ARQUIVO
@@ -182,7 +187,7 @@ export default function Deploy() {
             onClick={handleUploadYaml}
             disabled={isUploading || !yamlContent.trim()}
             className="flex items-center gap-2 px-3 py-2 font-display text-xs tracking-wider transition-all disabled:opacity-40"
-            style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "oklch(0.72 0.18 210)" }}
+            style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "var(--primary)" }}
           >
             {isUploading ? "PROCESSANDO..." : "CARREGAR YAML"}
           </button>
@@ -207,7 +212,7 @@ export default function Deploy() {
         {sites.length === 0 ? (
           <div
             className="p-4 text-center"
-            style={{ background: "oklch(0.14 0.07 250)", border: "1px dashed oklch(0.28 0.10 240)" }}
+            style={{ background: "var(--card)", border: "1px dashed var(--border)" }}
           >
             <p className="font-mono-tech text-xs text-muted-foreground">Nenhum site configurado. Carregue um YAML para começar.</p>
           </div>
@@ -217,7 +222,7 @@ export default function Deploy() {
               <div
                 key={site.id}
                 className="p-4"
-                style={{ background: "oklch(0.14 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+                style={{ background: "var(--card)", border: "1px solid var(--border)" }}
               >
                 {/* Site Header */}
                 <div className="flex items-start justify-between mb-3">
@@ -232,7 +237,7 @@ export default function Deploy() {
                   </div>
                   <span
                     className="font-mono-tech text-xs px-2 py-1 rounded"
-                    style={{ background: `${getStatusColor(site.status)}22`, color: getStatusColor(site.status), border: `1px solid ${getStatusColor(site.status)}` }}
+                    style={{ background: `color-mix(in oklab, ${getStatusColor(site.status)} 13%, transparent)`, color: getStatusColor(site.status), border: `1px solid ${getStatusColor(site.status)}` }}
                   >
                     {site.status.toUpperCase()}
                   </span>
@@ -241,7 +246,7 @@ export default function Deploy() {
                 {/* Domain */}
                 <div className="mb-3 pb-3 border-b" style={{ borderColor: "oklch(0.22 0.08 250)" }}>
                   <p className="font-mono-tech text-xs text-muted-foreground mb-1">DOMÍNIO:</p>
-                  <p className="font-mono-tech text-xs" style={{ color: "oklch(0.72 0.18 210)" }}>
+                  <p className="font-mono-tech text-xs" style={{ color: "var(--primary)" }}>
                     {site.domain}
                   </p>
                 </div>
@@ -253,7 +258,7 @@ export default function Deploy() {
                       onClick={() => handleStopSite(site.id, site.name)}
                       disabled={stopSiteMut.isPending}
                       className="flex items-center gap-1 px-2 py-1 font-mono-tech text-xs transition-all"
-                      style={{ background: "oklch(0.60 0.22 25 / 0.2)", border: "1px solid oklch(0.60 0.22 25 / 0.4)", color: "oklch(0.60 0.22 25)" }}
+                      style={{ background: "color-mix(in oklab, var(--status-error) 20%, transparent)", border: "1px solid color-mix(in oklab, var(--status-error) 40%, transparent)", color: "var(--status-error)" }}
                     >
                       <Square size={10} />
                       PARAR
@@ -263,7 +268,7 @@ export default function Deploy() {
                       onClick={() => handleStartSite(site.id, site.name)}
                       disabled={startSiteMut.isPending}
                       className="flex items-center gap-1 px-2 py-1 font-mono-tech text-xs transition-all"
-                      style={{ background: "oklch(0.70 0.20 145 / 0.2)", border: "1px solid oklch(0.70 0.20 145 / 0.4)", color: "oklch(0.70 0.20 145)" }}
+                      style={{ background: "color-mix(in oklab, var(--status-success) 20%, transparent)", border: "1px solid color-mix(in oklab, var(--status-success) 40%, transparent)", color: "var(--status-success)" }}
                     >
                       <Play size={10} />
                       INICIAR
@@ -275,7 +280,7 @@ export default function Deploy() {
                       onClick={() => handleDeployToTunnel(site.id, site.name)}
                       disabled={deployToTunnelMut.isPending}
                       className="flex items-center gap-1 px-2 py-1 font-mono-tech text-xs transition-all"
-                      style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "oklch(0.72 0.18 210)" }}
+                      style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "var(--primary)" }}
                     >
                       <Cloud size={10} />
                       TUNNEL
@@ -287,7 +292,7 @@ export default function Deploy() {
                       onClick={() => handleDeployToPages(site.id, site.name)}
                       disabled={deployToPagesMut.isPending}
                       className="flex items-center gap-1 px-2 py-1 font-mono-tech text-xs transition-all"
-                      style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "oklch(0.72 0.18 210)" }}
+                      style={{ background: "oklch(0.72 0.18 210 / 0.2)", border: "1px solid oklch(0.72 0.18 210 / 0.4)", color: "var(--primary)" }}
                     >
                       <Cloud size={10} />
                       PAGES
@@ -297,7 +302,7 @@ export default function Deploy() {
                   <button
                     onClick={() => handleViewLogs(site.id, site.id)}
                     className="flex items-center gap-1 px-2 py-1 font-mono-tech text-xs transition-all ml-auto"
-                    style={{ background: "oklch(0.80 0.18 75 / 0.2)", border: "1px solid oklch(0.80 0.18 75 / 0.4)", color: "oklch(0.80 0.18 75)" }}
+                    style={{ background: "color-mix(in oklab, var(--status-warning) 20%, transparent)", border: "1px solid color-mix(in oklab, var(--status-warning) 40%, transparent)", color: "var(--status-warning)" }}
                   >
                     <Eye size={10} />
                     LOGS
@@ -312,7 +317,7 @@ export default function Deploy() {
       {/* Example YAML */}
       <div
         className="p-4"
-        style={{ background: "oklch(0.14 0.07 250)", border: "1px solid oklch(0.28 0.10 240)" }}
+        style={{ background: "var(--card)", border: "1px solid var(--border)" }}
       >
         <div className="flex items-center gap-2 mb-3">
           <AlertCircle size={14} className="text-primary" />
